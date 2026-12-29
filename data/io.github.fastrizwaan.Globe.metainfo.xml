@@ -89,6 +89,16 @@
     <control>touch</control>
   </supports>
   <releases>
+    <release version="0.7.0" date="2026-12-29">
+      <description>
+        <ul>
+          <li>In the styles of Chrome, Edge and Firefox, a star at the end of the address bookmarks the page, and opens its name and folder to be changed</li>
+          <li>A magnifier next to it shows that a page is zoomed, with buttons to change that. The zoom level also appears for a moment when it changes</li>
+          <li>Bookmarks can be in folders, which the sidebar shows</li>
+          <li>In narrow windows and on phones, pages start at the very top, without an empty border</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.6.1" date="2026-12-29">
       <description>
         <ul>
