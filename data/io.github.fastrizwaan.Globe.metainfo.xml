@@ -89,6 +89,14 @@
     <control>touch</control>
   </supports>
   <releases>
+    <release version="0.6.1" date="2026-12-29">
+      <description>
+        <ul>
+          <li>Starting Globe again always shows a window, also while the last one is closing or after the browser engine stopped</li>
+          <li>A page that asks whether to leave asks every time. It could close without asking after you had chosen to stay</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.6.0" date="2026-12-29">
       <description>
         <ul>
