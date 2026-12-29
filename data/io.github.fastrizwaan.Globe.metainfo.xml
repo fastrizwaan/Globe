@@ -89,6 +89,14 @@
     <control>touch</control>
   </supports>
   <releases>
+    <release version="0.8.0" date="2026-12-29">
+      <description>
+        <ul>
+          <li>Themes made for Firefox can be installed from addons.mozilla.org, with their colors and pictures, light and dark. They show in the styles of Chrome, Edge and Firefox</li>
+          <li>The preferences show which theme is in use, and can remove it</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.7.0" date="2026-12-29">
       <description>
         <ul>
