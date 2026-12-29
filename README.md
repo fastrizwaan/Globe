@@ -44,9 +44,16 @@ Ctrl+L or Alt+D goes to the address bar, and Ctrl+D bookmarks the page.
 
 The engine is young. Expect pages that look wrong or do not work, and keep another browser for what matters.
 
+### Firefox Themes
+
+Globe can wear a theme that was made for Firefox. Choose “Get Themes” in the preferences, open a theme on
+[addons.mozilla.org](https://addons.mozilla.org/firefox/themes/), click “Download file” there, and then “Install”.
+Themes show in the styles of Chrome, Edge and Firefox. The GNOME style, narrow windows and incognito windows keep their own colors.
+Pictures that move stand still, and themes that need `userChrome.css` or change while you browse do not work.
+
 ### Extensions
 
-**Extensions are experimental.** They are made for Firefox. Many work, some do not, and themes never do.
+**Extensions are experimental.** They are made for Firefox. Many work, and some do not.
 
 These were tested in Globe, and work:
 

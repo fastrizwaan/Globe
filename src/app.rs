@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The application: it starts the engine, and hands the engine's events to the tabs and windows.
-use crate::{APP_ID, closed, dialogs, downloads, engine::{self, Event, Kind}, extensions, ffi, preferences, shortcuts, start_page, store, tab::Tab, tab_drag, window::Window};
+use crate::{APP_ID, closed, dialogs, downloads, engine::{self, Event, Kind}, extensions, ffi, preferences, shortcuts, start_page, store, tab::Tab, tab_drag, theme, window::Window};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::{cell::{Cell, RefCell}, path::PathBuf};
@@ -74,6 +74,7 @@ pub fn run() -> glib::ExitCode {
         closed::load();
         shortcuts::load();
         add_style();
+        theme::start();
         add_actions(app);
         start_engine();
     });

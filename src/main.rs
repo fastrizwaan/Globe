@@ -26,6 +26,7 @@ mod tab_card;
 mod tab_drag;
 mod tab_list;
 mod tab_strip;
+mod theme;
 mod tiny_tabs;
 mod window;
 mod xpi;

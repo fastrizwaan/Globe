@@ -1,0 +1,33 @@
+# A theme for Firefox is shown right away, and "Undo" goes back.
+wait 4
+key ctrl+l
+text 127.0.0.1:PORT/look.xpi
+key Return
+wait 2.5
+click 728 752
+wait 1
+shot installed
+click 728 752
+wait 1
+shot undone
+key ctrl+l
+text 127.0.0.1:PORT/look.xpi
+key Return
+wait 2.5
+click 728 752
+wait 1
+key ctrl+q
+wait 2
+start http://127.0.0.1:PORT/index.html
+wait 3.5
+shot restarted
+key ctrl+comma
+wait 1
+scroll 6
+wait .6
+shot preferences
+# The button that removes it.
+click 714 311
+wait 1
+shot removed
+sh ls $OUT/data/themes; grep '"theme"' $OUT/data/settings.json

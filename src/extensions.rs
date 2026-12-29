@@ -571,9 +571,9 @@ pub fn notice(title: &str, body: &str) {
 
 pub fn install(path: &std::path::Path) {
     use std::os::unix::ffi::OsStrExt;
-    // The engine would install a theme, but nothing uses it.
-    if crate::xpi::is_theme(path) {
-        return notice("Themes Are Not Supported", "This is a theme for Firefox, which would change nothing in Globe. Extensions of other kinds can be installed.");
+    // The engine has no use for a theme.
+    if let Some(manifest) = crate::xpi::theme(path) {
+        return crate::theme::install(path, &manifest);
     }
     if let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) {
         unsafe { ffi::gb_install_extension(path.as_ptr()) };

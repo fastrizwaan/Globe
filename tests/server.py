@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Serves the test site, and prints what its pages report. usage: server.py <port>"""
-import functools, http.server, os, sys, time, urllib.parse
+import functools, http.server, io, os, sys, time, urllib.parse, zipfile
 class Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith('http://'): # as a proxy, this answers for every site
@@ -19,6 +19,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if self.headers.get('Authorization') != 'Basic dXNlcjpwYXNz':
                 return self.reply(b'denied', code=401, extra={'WWW-Authenticate': 'Basic realm="test"'})
             print('page: signed in', flush=True); return self.reply(b'<title>Signed In</title>signed in', 'text/html')
+        if path == '/look.xpi': # a theme for Firefox
+            packed, folder = io.BytesIO(), os.path.join(os.path.dirname(site), 'look')
+            with zipfile.ZipFile(packed, 'w', zipfile.ZIP_DEFLATED) as archive:
+                for name in ('manifest.json', 'hills.png', '_locales/en/messages.json'): archive.write(os.path.join(folder, name), name)
+            return self.reply(packed.getvalue(), 'application/x-xpinstall')
         if path == '/moved': return self.reply(b'', code=302, extra={'Location': '/second.html'})
         super().do_GET()
     def reply(self, body, kind='text/plain', code=200, extra={}):

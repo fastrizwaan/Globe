@@ -1,0 +1,9 @@
+# A narrow window stays as it is, and says where the theme shows.
+wait 4
+key ctrl+l
+text 127.0.0.1:PORT/look.xpi
+key Return
+wait 2.5
+click 323 626
+wait 1
+shot installed

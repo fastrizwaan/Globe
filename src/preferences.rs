@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The preferences. Those that concern pages are passed on to the engine.
-use crate::{app, engine, ffi, relay, shortcut_editor, start_page, store::{self, Style}, window::Window};
+use crate::{app, engine, ffi, relay, shortcut_editor, start_page, store::{self, Style}, theme, window::Window};
 use adw::prelude::*;
 use gtk::{gdk, glib};
 use serde_json::{Value, json};
@@ -216,6 +216,35 @@ fn style_row() -> adw::ComboRow {
     row
 }
 
+fn firefox_theme_row() -> adw::ActionRow {
+    let row = adw::ActionRow::builder().title("Firefox Theme").use_markup(false).subtitle_lines(2).build();
+    let remove = gtk::Button::builder().icon_name("user-trash-symbolic").tooltip_text("Remove").valign(gtk::Align::Center).css_classes(["flat"]).build();
+    let find = gtk::Button::builder().label("Get Themes").valign(gtk::Align::Center).build();
+    let update = glib::clone!(#[weak] row, #[weak] remove, move || {
+        let name = theme::name();
+        row.set_subtitle(&match &name {
+            Some(name) if store::style().is_strip() => name.clone(),
+            Some(name) => format!("{name}. Shows in the styles of Chrome, Edge and Firefox"),
+            None => "None. For the styles of Chrome, Edge and Firefox".to_owned(),
+        });
+        remove.set_visible(name.is_some());
+    });
+    update();
+    remove.connect_clicked(move |_| {
+        theme::remove();
+        update();
+    });
+    find.connect_clicked(|button| if let Some(window) = Window::of(button) {
+        if let Some(dialog) = button.ancestor(adw::Dialog::static_type()).and_downcast::<adw::Dialog>() {
+            dialog.close();
+        }
+        window.add_tab(None, true).load("https://addons.mozilla.org/firefox/themes/");
+    });
+    row.add_suffix(&remove);
+    row.add_suffix(&find);
+    row
+}
+
 fn appearance_group() -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::builder().title("Appearance").build();
     group.add(&theme_row("Theme", ["Follow System", "Light", "Dark"], "interfaceTheme"));
@@ -227,6 +256,7 @@ fn appearance_group() -> adw::PreferencesGroup {
         darken_websites(websites_dark());
     });
     group.add(&darken);
+    group.add(&firefox_theme_row());
     group
 }
 

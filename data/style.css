@@ -37,7 +37,7 @@ window.browser:backdrop { --tab-color: var(--headerbar-backdrop-color); }
 window.incognito { --tab-color: var(--incognito); }
 window.incognito:backdrop { --tab-color: var(--incognito-inactive); }
 /* The colors of Chrome in the dark. An incognito window has its own, to tell it apart. */
-window.browser { --strip-color: var(--shade-color); }
+window.browser { --strip-color: var(--shade-color); --selected-color: var(--tab-color); }
 window.strip:not(.narrow) .location .site-menu > button image { margin: 4px 0; padding: 4px; border-radius: 99px; background-color: alpha(currentColor, .1); }
 window.chrome:not(.incognito) {
   --tab-color: #ffffff; --strip-color: #d3e3fd; --line-color: #a8c7fa; --title-color: #474747; --shown-title-color: #1f1f1f; --tab-hover: #a8c7fa;
@@ -179,11 +179,11 @@ window.strip:not(.incognito) .tab-strip tabbar tab:hover:not(:selected) { backgr
   background-repeat: no-repeat;
   /* The corners at the bottom, which curve outwards, those at the top, and what is between them. */
   background-image:
-    radial-gradient(circle at 0 0, transparent 9.5px, var(--tab-color) 10.5px),
-    radial-gradient(circle at 100% 0, transparent 9.5px, var(--tab-color) 10.5px),
-    radial-gradient(circle at 100% 100%, var(--tab-color) 11.5px, transparent 12.5px),
-    radial-gradient(circle at 0 100%, var(--tab-color) 11.5px, transparent 12.5px),
-    image(var(--tab-color)), image(var(--tab-color)), image(var(--tab-color));
+    radial-gradient(circle at 0 0, transparent 9.5px, var(--selected-color) 10.5px),
+    radial-gradient(circle at 100% 0, transparent 9.5px, var(--selected-color) 10.5px),
+    radial-gradient(circle at 100% 100%, var(--selected-color) 11.5px, transparent 12.5px),
+    radial-gradient(circle at 0 100%, var(--selected-color) 11.5px, transparent 12.5px),
+    image(var(--selected-color)), image(var(--selected-color)), image(var(--selected-color));
   background-size: 10px 10px, 10px 10px, 12px 12px, 12px 12px, calc(100% - 44px) 100%, 12px calc(100% - 12px), 12px calc(100% - 12px);
   background-position: 0 100%, 100% 100%, 10px 0, calc(100% - 10px) 0, 22px 0, 10px 100%, calc(100% - 10px) 100%;
 }
@@ -214,7 +214,7 @@ window.firefox:not(.narrow) .location .site-menu:dir(ltr) > button { padding: 0 
 window.firefox:not(.narrow) .location .site-menu:dir(rtl) > button { padding: 0 8px 0 11px; }
 window.edge:not(.narrow) .location .linked > button.address, window.firefox:not(.narrow) .location .linked > button.address { padding: 0; border-radius: 0; }
 window.edge:not(.narrow) .location .linked > button.star, window.firefox:not(.narrow) .location .linked > button.star { min-width: 30px; padding: 0; border-radius: 17px; }
-.location .star.marked { color: var(--ring-color); }
+.location .star.marked { color: var(--star-color, var(--ring-color)); }
 /* The buttons at the end of the address, and what they open. */
 window.strip:not(.narrow) .location .linked > button.star, window.strip:not(.narrow) .location .linked > button.zoom { min-width: 30px; padding: 0; border-radius: 17px; }
 window.chrome.incognito:not(.narrow) .location .linked { border-radius: 17px; background-color: alpha(currentColor, .1); }
@@ -303,11 +303,11 @@ window.edge .tab-strip tabbar tabbox.single-tab tab, window.edge .tab-strip tabb
   padding: 4px 10px 8px 10px;
   border-radius: 0;
   background-image:
-    radial-gradient(circle at 0 0, transparent 5.5px, var(--tab-color) 6.5px),
-    radial-gradient(circle at 100% 0, transparent 5.5px, var(--tab-color) 6.5px),
-    radial-gradient(circle at 100% 100%, var(--tab-color) 7.5px, transparent 8.5px),
-    radial-gradient(circle at 0 100%, var(--tab-color) 7.5px, transparent 8.5px),
-    image(var(--tab-color)), image(var(--tab-color)), image(var(--tab-color));
+    radial-gradient(circle at 0 0, transparent 5.5px, var(--selected-color) 6.5px),
+    radial-gradient(circle at 100% 0, transparent 5.5px, var(--selected-color) 6.5px),
+    radial-gradient(circle at 100% 100%, var(--selected-color) 7.5px, transparent 8.5px),
+    radial-gradient(circle at 0 100%, var(--selected-color) 7.5px, transparent 8.5px),
+    image(var(--selected-color)), image(var(--selected-color)), image(var(--selected-color));
   background-size: 6px 6px, 6px 6px, 8px 8px, 8px 8px, calc(100% - 28px) 100%, 8px calc(100% - 8px), 8px calc(100% - 8px);
   background-position: 0 100%, 100% 100%, 6px 0, calc(100% - 6px) 0, 14px 0, 6px 100%, calc(100% - 6px) 100%;
 }
@@ -334,7 +334,7 @@ window.firefox .tab-strip box > button { min-width: 30px; min-height: 30px; marg
 window.firefox .tab-strip tabbar tabbox { padding-top: 6px; min-height: 38px; }
 window.firefox .tab-strip tabbar tab, window.firefox .tab-strip tabbar tab:selected, window.firefox .tab-strip tabbar tab:selected:hover, window.firefox .tab-strip tabbar tab:selected:active,
 window.firefox .tab-strip tabbar tabbox.single-tab tab, window.firefox .tab-strip tabbar tabbox.single-tab tab:hover, window.firefox .tab-strip tabbar tabbox.single-tab tab:active { margin: 0 -1px 6px 0; padding: 4px; border-radius: 16px; background-image: none; }
-window.firefox .tab-strip tabbar tab:selected, window.firefox .tab-strip tabbar tab:selected:hover, window.firefox .tab-strip tabbar tab:selected:active, window.firefox .tab-strip tabbar tabbox.single-tab tab { background-color: var(--tab-color); box-shadow: 0 0 1px rgba(0, 0, 0, .2), 0 1px 2px rgba(0, 0, 0, .25); }
+window.firefox .tab-strip tabbar tab:selected, window.firefox .tab-strip tabbar tab:selected:hover, window.firefox .tab-strip tabbar tab:selected:active, window.firefox .tab-strip tabbar tabbox.single-tab tab { background-color: var(--selected-color); box-shadow: 0 0 1px rgba(0, 0, 0, .2), 0 1px 2px rgba(0, 0, 0, .25); }
 window.firefox .tab-strip separator { background-color: transparent; }
 /* Their cards of tabs. */
 window.firefox:not(.narrow) popover.tab-card > contents, window.firefox:not(.narrow) popover.tab-card > contents > box { border-radius: 16px; }
@@ -344,6 +344,27 @@ window.firefox:not(.narrow) popover.tab-card picture { border-radius: 10px; box-
 window.edge:not(.narrow):not(.fullscreen) toolbarview.browser { background-color: var(--tab-color); }
 window.edge:not(.narrow):not(.fullscreen) headerbar > windowhandle > box { padding-bottom: 3px; }
 window.edge:not(.narrow):not(.fullscreen) .page-place { margin: 1px 4px 4px 4px; background-color: var(--window-bg-color); box-shadow: 0 0 0 1px var(--page-line); border-radius: 6px; }
+/* A window with a theme for Firefox. The color of the frame and its pictures are behind the tabs and the toolbar, which can let them through. */
+window.themed.strip:not(.incognito):not(.narrow) toolbarview.browser > .top-bar.raised { background-color: var(--frame-color); color: var(--toolbar-text); }
+window.themed.strip:not(.incognito):not(.narrow) toolbarview.browser > .top-bar.raised:backdrop { background-color: var(--frame-inactive); }
+window.themed.strip:not(.incognito):not(.narrow) .tab-strip { background-color: transparent; color: var(--strip-text); }
+window.themed.strip:not(.incognito):not(.narrow) .tab-strip windowcontrols > button, window.themed.strip:not(.incognito):not(.narrow) .tab-strip box > button { color: var(--strip-text); }
+window.themed.strip:not(.incognito):not(.narrow) toolbarview.browser > .top-bar headerbar, window.themed.strip:not(.incognito):not(.narrow) toolbarview.browser > .top-bar searchbar { background-color: var(--toolbar-color); color: var(--toolbar-text); }
+/* The space below the toolbar is a part of it. */
+window.themed.strip:not(.incognito):not(.narrow) toolbarview.browser > .top-bar .collapse-spacing { padding-bottom: 0; }
+window.themed.strip:not(.incognito):not(.narrow).chrome headerbar > windowhandle > box { padding-bottom: 6px; }
+window.themed.strip:not(.incognito):not(.narrow) headerbar box.buttons > button, window.themed.strip:not(.incognito):not(.narrow) headerbar box.buttons > menubutton > button { color: var(--icon-color); }
+window.themed.strip:not(.incognito):not(.narrow) headerbar box.buttons > button:hover, window.themed.strip:not(.incognito):not(.narrow) headerbar box.buttons > menubutton > button:hover { background-color: var(--button-hover); }
+window.themed.strip:not(.incognito):not(.narrow) headerbar box.buttons > button:active, window.themed.strip:not(.incognito):not(.narrow) headerbar box.buttons > menubutton > button:checked { background-color: var(--button-active); }
+window.themed.strip:not(.incognito):not(.narrow) .location, window.themed.strip:not(.incognito):not(.narrow) .location .linked > button, window.themed.strip:not(.incognito):not(.narrow) .location .site-menu > button { color: var(--field-text); }
+window.themed.strip:not(.incognito):not(.narrow) .location .linked > button:not(:hover), window.themed.strip:not(.incognito):not(.narrow) .location .site-menu > button:not(:hover) { background-color: transparent; }
+window.themed.strip:not(.incognito):not(.narrow) .location entry:focus-within { color: var(--focus-text); }
+window.themed.strip:not(.incognito):not(.narrow) popover.suggestions row:selected { color: var(--row-text); }
+/* A theme without colors for menus leaves those of the system, and the color of a button must not be taken from itself. */
+window.themed.strip:not(.incognito):not(.narrow) .address-panel button.reset { color: var(--popover-fg-color); box-shadow: inset 0 0 0 1px alpha(var(--popover-fg-color), .5); }
+window.themed.strip:not(.incognito):not(.narrow) .address-panel button.reset:hover { background-color: alpha(var(--popover-fg-color), .1); }
+window.themed.strip:not(.incognito):not(.narrow) .address-panel button.suggested-action { color: var(--popover-bg-color); background-color: var(--popover-fg-color); }
+window.themed.strip:not(.incognito):not(.narrow) .location .bookmark-panel entry:not(:focus-within) { color: var(--popover-fg-color); background-color: alpha(var(--popover-fg-color), .1); }
 .page-corner { min-width: 6px; min-height: 6px; }
 .page-corner.top.left { background-image: radial-gradient(circle at 100% 100%, transparent 5.5px, var(--tab-color) 6.5px); }
 .page-corner.top.right { background-image: radial-gradient(circle at 0 100%, transparent 5.5px, var(--tab-color) 6.5px); }

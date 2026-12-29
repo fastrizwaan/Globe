@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A browser window, laid out as GNOME Web is: one header bar with the address in the middle and tabs below it.
 //! In a narrow window the bar goes to the bottom, with its buttons in a row below it, and bookmarks slide in from the side.
-use crate::{app, closed, dialogs, downloads, engine, extensions, ffi, keyboard, library, location::Location, preferences, shortcuts, store::{self, Style}, tab::{self, Tab}, tab_drag, tab_list::TabList, tab_strip::{self, TabStrip}, tiny_tabs};
+use crate::{app, closed, dialogs, downloads, engine, extensions, ffi, keyboard, library, location::Location, preferences, shortcuts, store::{self, Style}, tab::{self, Tab}, tab_drag, tab_list::TabList, tab_strip::{self, TabStrip}, theme, tiny_tabs};
 use adw::prelude::*;
 use gtk::{gio, glib};
 use std::{cell::{Cell, RefCell}, rc::Rc, time::{Duration, Instant}};
@@ -737,6 +737,8 @@ impl Window {
         self.strip.show_controls(controls);
         self.header.set_show_start_title_buttons(controls && !chrome);
         self.header.set_show_end_title_buttons(controls && !chrome);
+        // Incognito windows keep their own colors, to be told apart.
+        if beside && !self.private && theme::is_active() { self.window.add_css_class("themed") } else { self.window.remove_css_class("themed") }
     }
 
     /// Closes the window once its pages agree.

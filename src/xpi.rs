@@ -1,18 +1,30 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Looks into the file of an extension, which is a ZIP archive, before the engine gets it.
+//! Looks into the file of an extension or a theme, which is a ZIP archive.
 //!
 //! The file can come from anywhere, so nothing that it says about itself is relied on.
 use adw::prelude::*;
 use gtk::{gio, glib};
+use serde_json::Value;
 use std::{fs::File, io::{Read, Seek, SeekFrom}, path::Path};
 
 const MOST_OF_LIST: usize = 8 << 20;
 const MOST_OF_MANIFEST: usize = 1 << 20;
 
-/// Whether this is a theme for the browser window, and nothing else.
-pub fn is_theme(path: &Path) -> bool {
-    File::open(path).ok().and_then(manifest).and_then(|text| serde_json::from_slice::<serde_json::Value>(&text).ok())
-        .is_some_and(|manifest| manifest["theme"].is_object() && ["background", "content_scripts", "action", "browser_action", "page_action"].iter().all(|key| manifest[key].is_null()))
+/// The manifest, if this is a theme for the browser window, and nothing else.
+pub fn theme(path: &Path) -> Option<Value> {
+    json(path, "manifest.json").filter(|manifest| manifest["theme"].is_object()
+        && ["background", "content_scripts", "action", "browser_action", "page_action"].iter().all(|key| manifest[key].is_null()))
+}
+
+/// A file with JSON in the archive.
+pub fn json(path: &Path, name: &str) -> Option<Value> {
+    let text = file(path, name, MOST_OF_MANIFEST)?;
+    serde_json::from_slice(text.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&text)).ok()
+}
+
+/// A file in the archive, unless it is larger than this.
+pub fn file(path: &Path, name: &str, most: usize) -> Option<Vec<u8>> {
+    entry(File::open(path).ok()?, name, most)
 }
 
 fn number(bytes: &[u8], at: usize, length: usize) -> Option<usize> {
@@ -26,8 +38,7 @@ fn read(file: &mut (impl Read + Seek), at: usize, length: usize) -> Option<Vec<u
     (bytes.len() == length).then_some(bytes)
 }
 
-/// The text of manifest.json.
-fn manifest(mut file: impl Read + Seek) -> Option<Vec<u8>> {
+fn entry(mut file: impl Read + Seek, name: &str, most: usize) -> Option<Vec<u8>> {
     // The end of the archive says where the list of its files is. Only a comment can follow it.
     let size = file.seek(SeekFrom::End(0)).ok()? as usize;
     let tail = size.min(22 + 0xffff);
@@ -38,19 +49,19 @@ fn manifest(mut file: impl Read + Seek) -> Option<Vec<u8>> {
     let mut entry = 0;
     while list.get(entry..entry + 4)? == b"PK\x01\x02" {
         let name_length = number(&list, entry + 28, 2)?;
-        if list.get(entry + 46..entry + 46 + name_length)? == b"manifest.json" {
+        if list.get(entry + 46..entry + 46 + name_length)? == name.as_bytes() {
             let (method, length, at) = (number(&list, entry + 10, 2)?, number(&list, entry + 20, 4)?, number(&list, entry + 42, 4)?);
             let header = read(&mut file, at, 30)?;
             let start = at + 30 + number(&header, 26, 2)? + number(&header, 28, 2)?;
-            let bytes = read(&mut file, start, Some(length).filter(|length| *length <= MOST_OF_MANIFEST)?)?;
-            return match method { 0 => Some(bytes), 8 => inflated(bytes), _ => None };
+            let bytes = read(&mut file, start, Some(length).filter(|length| *length <= most)?)?;
+            return match method { 0 => Some(bytes), 8 => inflated(bytes, most), _ => None };
         }
         entry += 46 + name_length + number(&list, entry + 30, 2)? + number(&list, entry + 32, 2)?;
     }
     None
 }
 
-fn inflated(bytes: Vec<u8>) -> Option<Vec<u8>> {
+fn inflated(bytes: Vec<u8>, most: usize) -> Option<Vec<u8>> {
     let source = gio::MemoryInputStream::from_bytes(&glib::Bytes::from_owned(bytes));
     let stream = gio::ConverterInputStream::new(&source, &gio::ZlibDecompressor::new(gio::ZlibCompressorFormat::Raw));
     let mut text = Vec::new();
@@ -60,7 +71,7 @@ fn inflated(bytes: Vec<u8>) -> Option<Vec<u8>> {
             return Some(text);
         }
         text.extend_from_slice(&part);
-        if text.len() > MOST_OF_MANIFEST {
+        if text.len() > most {
             return None;
         }
     }
@@ -69,6 +80,10 @@ fn inflated(bytes: Vec<u8>) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use std::io::Cursor;
+
+    fn manifest(file: &[u8]) -> Option<Vec<u8>> {
+        super::entry(Cursor::new(file), "manifest.json", 100)
+    }
 
     /// An archive with these files, as they are.
     fn archive(files: &[(&str, &[u8])]) -> Vec<u8> {
@@ -89,18 +104,19 @@ mod tests {
     #[test]
     fn finds_the_manifest() {
         let file = archive(&[("icon.svg", b"<svg/>"), ("manifest.json", b"{\"theme\": {}}")]);
-        assert_eq!(super::manifest(Cursor::new(&file)).as_deref(), Some(&b"{\"theme\": {}}"[..]));
-        assert_eq!(super::manifest(Cursor::new(archive(&[("icon.svg", b"")]))), None);
+        assert_eq!(manifest(&file).as_deref(), Some(&b"{\"theme\": {}}"[..]));
+        assert_eq!(manifest(&archive(&[("icon.svg", b"")])), None);
+        assert_eq!(manifest(&archive(&[("manifest.json", &[b' '; 101])])), None);
     }
 
     #[test]
     fn takes_any_file() {
         let file = archive(&[("a", b"b"), ("manifest.json", b"{}")]);
         for index in 0..file.len() {
-            super::manifest(Cursor::new(&file[..index]));
+            manifest(&file[..index]);
             let mut changed = file.clone();
             changed[index] = 0xff;
-            super::manifest(Cursor::new(changed));
+            manifest(&changed);
         }
     }
 }
