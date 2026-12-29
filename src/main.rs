@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Globe: a GNOME web browser on the Ladybird engine.
+mod address_panels;
 mod app;
 mod closed;
 mod dialogs;

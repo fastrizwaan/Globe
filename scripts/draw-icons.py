@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the icons of the Edge and Firefox styles, and the signs for sound on tabs, as filled outlines, since GTK colors nothing else in all versions.
+"""Draws the icons of the Edge and Firefox styles, the signs for sound on tabs, and the magnifiers, as filled outlines, since GTK colors nothing else in all versions.
 
 usage: draw-icons.py, which writes to data/icons
 """
@@ -70,6 +70,8 @@ for style, w in (('edge', 1), ('firefox', 1.45)):
 # Small and thin, as in Chrome.
 speaker = lines(1.1, (2.55, 6.4), (4.9, 6.4), (7.6, 3.7), (7.6, 12.3), (4.9, 9.6), (2.55, 9.6), (2.55, 6.4))
 save({
+    'globe-zoom-in-symbolic': ring(6.6, 6.6, 5, 1.45) + line(10.4, 10.4, 14.6, 14.6, 1.6) + line(4.4, 6.6, 8.8, 6.6, 1.3) + line(6.6, 4.4, 6.6, 8.8, 1.3),
+    'globe-zoom-out-symbolic': ring(6.6, 6.6, 5, 1.45) + line(10.4, 10.4, 14.6, 14.6, 1.6) + line(4.4, 6.6, 8.8, 6.6, 1.3),
     'globe-sound-symbolic': speaker + 'M9.3 5.7A2.6 2.6 0 0 1 9.3 10.3z' + arc(8.6, 8, 4.8, 1.1, -68, 68),
     'globe-muted-symbolic': speaker + line(10, 6.2, 13.6, 9.8, 1.1) + line(10, 9.8, 13.6, 6.2, 1.1),
 })

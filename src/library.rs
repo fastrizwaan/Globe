@@ -99,7 +99,16 @@ impl Bookmarks {
 
     pub fn fill(&self, window: &Window) {
         let text = self.search.text().trim().to_lowercase();
-        let pages = matching_bookmarks(&text);
+        let mut pages = matching_bookmarks(&text);
+        // Those in folders come last, each folder under its name.
+        pages.sort_by_cached_key(|page| store::folder(&page.url).map(|folder| (folder.to_lowercase(), folder)));
+        let folders: Vec<_> = pages.iter().map(|page| store::folder(&page.url)).collect();
+        self.list.set_header_func(move |row, before| {
+            let folder = |row: &gtk::ListBoxRow| folders.get(row.index() as usize).cloned().flatten();
+            let name = folder(row).filter(|name| before.and_then(folder).as_ref() != Some(name));
+            let header = name.map(|name| gtk::Label::builder().label(name).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["heading", "folder"]).build());
+            row.set_header(header.as_ref());
+        });
         let mut pictures = Vec::new();
         show_rows(&self.stack, pages.len(), !text.is_empty());
         self.search.set_visible(!pages.is_empty() || !text.is_empty());

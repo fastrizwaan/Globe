@@ -1,0 +1,51 @@
+# The star and the magnifier open their panels and close them again, and so does a click elsewhere.
+wait 4
+click 1064 66
+wait .8
+shot star
+click 1064 66
+wait .8
+sh echo added: $(grep -c url $OUT/data/bookmarks.json)
+shot star_closed
+click 1064 66
+wait .8
+click 500 600
+wait .8
+shot closed_by_page
+key ctrl+minus
+wait 2.6
+click 1036 66
+wait 2.5
+shot zoom_stays
+key Escape
+wait .5
+key ctrl+0
+wait 2.8
+shot usual_size
+click 1064 66
+wait .8
+key ctrl+l
+wait .6
+shot address
+key Escape
+wait .6
+click 1064 66
+wait .8
+key shift+Tab
+key shift+Tab
+wait .4
+click 938 246
+wait .8
+sh echo after remove: $(grep -c url $OUT/data/bookmarks.json)
+shot removed
+key ctrl+shift+n
+wait 2
+key ctrl+l
+text http://127.0.0.1:PORT/second.html
+key Return
+wait 2
+key ctrl+plus
+wait .3
+key ctrl+d
+wait .8
+shot incognito

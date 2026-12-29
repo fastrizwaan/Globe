@@ -4,7 +4,7 @@
 use gtk::glib;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
-use std::{cell::RefCell, collections::HashSet, ffi::OsString, fs, os::unix::ffi::{OsStrExt, OsStringExt}, path::{Path, PathBuf}};
+use std::{cell::RefCell, collections::{HashMap, HashSet}, ffi::OsString, fs, os::unix::ffi::{OsStrExt, OsStringExt}, path::{Path, PathBuf}};
 
 pub struct SearchEngine {
     pub name: &'static str,
@@ -51,6 +51,8 @@ pub struct Download {
 struct Store {
     settings: Value,
     bookmarks: Vec<Page>,
+    /// The folders of bookmarks, by the address. Those without one are not here.
+    folders: HashMap<String, String>,
     history: Connection,
 }
 
@@ -100,11 +102,11 @@ pub fn open() {
         eprintln!("Globe: cannot open the history ({error}), so it only lasts until Globe is closed");
         open_history(Path::new(":memory:")).expect("SQLite works in memory")
     });
-    let bookmarks = read("bookmarks.json")
-        .and_then(|value| Some(value.as_array()?.iter().filter_map(page_from_json).collect()))
-        .unwrap_or_default();
+    let saved = read("bookmarks.json").and_then(|value| value.as_array().cloned()).unwrap_or_default();
+    let bookmarks = saved.iter().filter_map(page_from_json).collect();
+    let folders = saved.iter().filter_map(|value| Some((value["url"].as_str()?.into(), value["folder"].as_str()?.into()))).collect();
     let settings = read("settings.json").filter(Value::is_object).unwrap_or_else(|| json!({}));
-    STORE.set(Some(Store { settings, bookmarks, history }));
+    STORE.set(Some(Store { settings, bookmarks, folders, history }));
 }
 
 fn with<R>(run: impl FnOnce(&mut Store) -> R) -> R {
@@ -152,8 +154,8 @@ impl Style {
     }
     /// The name of an icon, which is another one in the styles that have their own.
     pub fn icon(self, name: &str, otherwise: &str) -> String {
-        // Chrome has the same arrows as Firefox.
-        let like = if self == Style::Chrome && matches!(name, "back" | "forward" | "reload") { Style::Firefox } else { self };
+        // Chrome has the same arrows and stars as Firefox.
+        let like = if self == Style::Chrome && matches!(name, "back" | "forward" | "reload" | "star" | "starred") { Style::Firefox } else { self };
         if matches!(like, Style::Edge | Style::Firefox) { format!("globe-{}-{name}-symbolic", like.name()) } else { otherwise.to_owned() }
     }
 }
@@ -205,6 +207,9 @@ pub fn change_bookmark(url: &str, changed: Page) {
             if host(url) == host(&changed.url) {
                 log(store.history.execute("UPDATE OR REPLACE pictures SET url = ?2 WHERE url = ?1", params![url, changed.url]));
             }
+            if let Some(folder) = store.folders.remove(url) {
+                store.folders.insert(changed.url.clone(), folder);
+            }
             *page = changed;
         }
     });
@@ -213,9 +218,28 @@ pub fn change_bookmark(url: &str, changed: Page) {
 pub fn set_bookmark(url: &str, title: Option<&str>) {
     with(|store| {
         store.bookmarks.retain(|page| page.url != url);
+        store.folders.remove(url);
         if let Some(title) = title {
             store.bookmarks.push(Page { url: url.into(), title: title.into() });
         }
+    });
+    save_bookmarks();
+}
+/// The folder that a bookmark is in, if it is in one.
+pub fn folder(url: &str) -> Option<String> {
+    with(|store| store.folders.get(url).cloned())
+}
+/// The folders that have bookmarks, by their names.
+pub fn folders() -> Vec<String> {
+    let mut folders: Vec<String> = with(|store| store.folders.values().cloned().collect());
+    folders.sort_by_key(|folder| (folder.to_lowercase(), folder.clone()));
+    folders.dedup();
+    folders
+}
+pub fn set_folder(url: &str, folder: Option<String>) {
+    with(|store| match folder {
+        Some(folder) => store.folders.insert(url.into(), folder),
+        None => store.folders.remove(url),
     });
     save_bookmarks();
 }
@@ -235,7 +259,13 @@ pub fn move_bookmark(url: &str, to: &str) -> bool {
 }
 fn save_bookmarks() {
     with(|store| {
-        let list = store.bookmarks.iter().map(|page| json!({ "url": page.url, "title": page.title })).collect();
+        let list = store.bookmarks.iter().map(|page| {
+            let mut value = json!({ "url": page.url, "title": page.title });
+            if let Some(folder) = store.folders.get(&page.url) {
+                value["folder"] = json!(folder);
+            }
+            value
+        }).collect();
         write("bookmarks.json", &Value::Array(list));
     });
     forget_unused_pictures();

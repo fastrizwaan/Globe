@@ -344,15 +344,20 @@ pub fn keep_from(entry: &impl IsA<gtk::Editable>) {
     }
 }
 
-/// Handles the shortcuts wherever in the window the focus is, once the focused widget made no use of the key.
-pub fn add_to(window: &(impl IsA<gtk::Window> + IsA<gtk::Widget>)) {
-    fn run(controller: &gtk::EventControllerKey, name: &str) -> glib::Propagation {
-        let done = controller.widget().is_some_and(|widget| widget.activate_action(name, None).is_ok());
-        if done { glib::Propagation::Stop } else { glib::Propagation::Proceed }
-    }
+fn run(controller: &gtk::EventControllerKey, name: &str) -> glib::Propagation {
+    let done = controller.widget().is_some_and(|widget| widget.activate_action(name, None).is_ok());
+    if done { glib::Propagation::Stop } else { glib::Propagation::Proceed }
+}
+/// Handles those that the focused widget made no use of. Popovers need this of their own, as their keys do not get to the window.
+pub fn add_unused_to(widget: &impl IsA<gtk::Widget>) {
     let keys = gtk::EventControllerKey::new();
     keys.connect_key_pressed(|controller, key, _, state| action_for(key, state).map_or(glib::Propagation::Proceed, |name| run(controller, name)));
-    window.add_controller(keys);
+    widget.add_controller(keys);
+}
+
+/// Handles the shortcuts wherever in the window the focus is, once the focused widget made no use of the key.
+pub fn add_to(window: &(impl IsA<gtk::Window> + IsA<gtk::Widget>)) {
+    add_unused_to(window);
     // Text fields and tabs have keys of their own, which come after those that the user chose. A page still gets those
     // that are not reserved.
     let first = gtk::EventControllerKey::builder().propagation_phase(gtk::PropagationPhase::Capture).build();

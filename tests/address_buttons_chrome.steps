@@ -1,0 +1,40 @@
+# The buttons at the end of the address: the zoom level and the bookmark, with a new folder for it.
+wait 4
+shot plain
+key ctrl+plus
+wait .2
+shot zoomed
+wait 2.5
+shot magnifier
+key ctrl+d
+wait 1
+shot added
+key Escape
+wait .7
+sh echo cancelled: $(grep -c url $OUT/data/bookmarks.json)
+key ctrl+d
+wait .7
+key ctrl+a
+text Test page
+key Tab
+key space
+wait .6
+shot choices
+key Down
+key Return
+wait .6
+text Work
+wait .3
+shot folder
+key Return
+wait .7
+sh cat $OUT/data/bookmarks.json
+key ctrl+d
+wait 1
+shot edit
+key Escape
+wait .7
+sh echo kept: $(grep -c Work $OUT/data/bookmarks.json)
+key ctrl+alt+b
+wait 1.2
+shot sidebar

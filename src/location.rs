@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The address bar in the middle of the header bar. It shows the site between the site menu and the reload button, and
 //! turns into a text entry with suggestions below it once it is clicked.
-use crate::{app, engine, keyboard, shortcuts, site_panel::SitePanel, start_page, store::{self, Style}, tab::Tab};
+use crate::{address_panels::{self, ZoomPanel}, app, engine, keyboard, shortcuts, site_panel::SitePanel, start_page, store::{self, Style}, tab::Tab};
 use gtk::{gdk, gio, glib, pango, prelude::*};
 use std::{cell::{Cell, RefCell}, collections::HashMap, ops::Range, rc::Rc, time::Duration};
 
@@ -65,6 +65,13 @@ pub struct Inner {
     style: Cell<Style>,
     /// Bookmarks the page, in the styles that have this next to the address.
     star: gtk::Button,
+    /// The bookmark that is being changed below it, and the address of that.
+    bookmark_panel: RefCell<Option<(glib::WeakRef<gtk::Popover>, String)>>,
+    /// Shows that the page is not in its usual size, next to the star.
+    magnifier: gtk::Button,
+    zoom_panel: ZoomPanel,
+    /// The page that is shown and its zoom level.
+    zoomed: RefCell<(String, f64)>,
     progress: gtk::ProgressBar,
     entry: gtk::Entry,
     popover: gtk::Popover,
@@ -230,6 +237,9 @@ impl Location {
         row.append(&site_menu_button);
         row.append(&open);
         let star = gtk::Button::builder().tooltip_text("Add Bookmark…").action_name("win.bookmark").visible(false).css_classes(["star"]).build();
+        let magnifier = gtk::Button::builder().visible(false).css_classes(["zoom"]).build();
+        let zoom_panel = ZoomPanel::new(&magnifier);
+        row.append(&magnifier);
         row.append(&star);
         row.append(&reload);
         let progress = gtk::ProgressBar::builder().valign(gtk::Align::End).visible(false).can_target(false).pulse_step(0.08).css_classes(["osd"]).build();
@@ -249,7 +259,7 @@ impl Location {
         root.add_named(&display, Some("display"));
         root.add_named(&entry, Some("edit"));
         let this = Location(Rc::new(Inner {
-            root, address, site_menu, site_menu_for: Default::default(), site_menu_button, site_popover, site_panel: SitePanel::new(), zoom, reload, row, whole: Default::default(), style: Cell::new(Style::Gnome), star, progress, entry, popover, list, scroller, private,
+            root, address, site_menu, site_menu_for: Default::default(), site_menu_button, site_popover, site_panel: SitePanel::new(), zoom, reload, row, whole: Default::default(), style: Cell::new(Style::Gnome), star, bookmark_panel: Default::default(), magnifier, zoom_panel, zoomed: Default::default(), progress, entry, popover, list, scroller, private,
             suggestions: Default::default(), completing: Default::default(), web: Default::default(), web_at: Default::default(), question: Default::default(), asking: Default::default(), full_url: Default::default(), typed: Default::default(), editing: Default::default(),
             updating: Default::default(), pulse: Default::default(), submit: Default::default(), cancel: Default::default(),
         }));
@@ -278,6 +288,9 @@ impl Location {
         let menu = gio::Menu::new();
         menu.append(Some("Paste and _Go"), Some("location.paste-and-go"));
         self.entry.set_extra_menu(Some(&menu));
+
+        self.magnifier.connect_clicked({ let get = get.clone(); move |_| if let Some(this) = get() { this.zoom_panel.toggle() } });
+        self.zoom_panel.popover.connect_closed({ let get = get.clone(); move |_| if let Some(this) = get() { this.show_magnifier() } });
 
         let duplicate = gtk::GestureClick::builder().button(gdk::BUTTON_MIDDLE).build();
         // Otherwise the header bar takes the click as one on the title bar.
@@ -364,7 +377,7 @@ impl Location {
 
     /// Whether the address bar is in use, so that it has to stay where it is.
     pub fn is_busy(&self) -> bool {
-        self.editing.get() || self.site_menu_button.is_active()
+        self.editing.get() || self.site_menu_button.is_active() || self.zoom_panel.popover.is_visible() || self.bookmark_popover().is_some_and(|popover| popover.is_visible())
     }
     pub fn is_editing(&self) -> bool {
         self.editing.get()
@@ -374,6 +387,10 @@ impl Location {
         if self.whole.replace(whole) != whole {
             self.site_menu_button.set_popover(Some(if whole { &self.site_panel.popover } else { &self.site_popover }));
         }
+        if !whole {
+            self.zoom_panel.popover.popdown();
+            self.close_bookmark();
+        }
         self.address.set_halign(if whole { gtk::Align::Start } else { gtk::Align::Fill });
         self.show_address();
         self.show_target();
@@ -381,6 +398,62 @@ impl Location {
 
     pub fn set_style(&self, style: Style) {
         self.style.set(style);
+    }
+
+    fn bookmark_popover(&self) -> Option<gtk::Popover> {
+        self.bookmark_panel.borrow().as_ref()?.0.upgrade()
+    }
+    fn close_bookmark(&self) {
+        let popover = self.bookmark_popover();
+        self.bookmark_panel.take();
+        if let Some(popover) = popover {
+            popover.popdown();
+        }
+    }
+    /// Shows the bookmark below the star, to be changed. Returns whether there is a star, which some layouts do not have.
+    pub fn edit_bookmark(&self, page: &store::Page, new: bool) -> bool {
+        // The star also closes it.
+        if self.bookmark_popover().is_some_and(|popover| popover.is_visible()) {
+            self.close_bookmark();
+            return true;
+        }
+        self.leave();
+        if !self.star.is_visible() || !self.star.is_mapped() {
+            return false;
+        }
+        self.close_bookmark();
+        let popover = address_panels::show_bookmark(&self.star, page.clone(), new);
+        self.bookmark_panel.replace(Some((popover.downgrade(), page.url.clone())));
+        true
+    }
+
+    fn show_magnifier(&self) {
+        let (empty, zoom) = { let zoomed = self.zoomed.borrow(); (zoomed.0.is_empty(), (zoomed.1 * 100.0).round() as i64) };
+        let usual = store::number("default-zoom", 100);
+        self.magnifier.set_icon_name(if zoom < usual { "globe-zoom-out-symbolic" } else { "globe-zoom-in-symbolic" });
+        self.magnifier.set_tooltip_text(Some(&format!("Zoom: {zoom}%")));
+        self.magnifier.set_visible(self.whole.get() && !empty && (zoom != usual || self.zoom_panel.popover.is_visible()));
+    }
+
+    /// Shows the zoom level of the page, also for a moment below the magnifier when it was changed.
+    fn show_zoom(&self, url: &str, zoom: f64, loading: bool) {
+        let (before, level) = self.zoomed.replace((url.to_owned(), zoom));
+        self.zoom_panel.set_level(zoom);
+        if before != url {
+            self.zoom_panel.popover.popdown();
+        }
+        self.show_magnifier();
+        // Another website can have another level, which is no change.
+        if before == url && level != zoom && !loading && self.whole.get() && !self.editing.get() && !url.is_empty() {
+            self.magnifier.set_visible(true);
+            // It has no place yet if it was hidden.
+            let weak = Rc::downgrade(&self.0);
+            glib::timeout_add_local_once(Duration::from_millis(40), move || {
+                if let Some(this) = weak.upgrade().filter(|this| this.magnifier.is_mapped()) {
+                    this.zoom_panel.show_shortly();
+                }
+            });
+        }
     }
 
     /// Shows whether what is in the entry is an address, or else with what it is searched.
@@ -418,6 +491,8 @@ impl Location {
     }
 
     pub fn focus(&self) {
+        self.zoom_panel.popover.popdown();
+        self.close_bookmark();
         if !self.editing.replace(true) {
             let url = self.full_url.borrow().clone();
             self.set_text(&url);
@@ -460,7 +535,7 @@ impl Location {
             false => "view-more-symbolic".to_owned(),
         };
         // A new tab has no website, and the button only shows what is searched.
-        self.star.set_visible(self.whole.get() && self.style.get() != Style::Chrome && !url.is_empty());
+        self.star.set_visible(self.whole.get() && !url.is_empty());
         self.site_menu_button.set_can_target(!(self.whole.get() && url.is_empty()));
         // Setting it makes a new image each time.
         if self.site_menu_button.icon_name().as_deref() != Some(icon.as_str()) {
@@ -494,6 +569,11 @@ impl Location {
         self.full_url.replace(if url == "about:blank" { String::new() } else { url.clone() });
         self.show_address();
         self.zoom.set_label(&format!("{:.0}%", tab.zoom.get() * 100.0));
+        if self.bookmark_panel.borrow().as_ref().is_some_and(|(_, bookmarked)| *bookmarked != url) {
+            self.close_bookmark();
+        }
+        let shown = self.full_url.borrow().clone();
+        self.show_zoom(&shown, tab.zoom.get(), tab.has(engine::LOADING));
 
         if self.whole.get() {
             let (site, _) = describe(&url);

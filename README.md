@@ -32,6 +32,8 @@ Globe is an independent project, not made or endorsed by the Ladybird Browser In
 - A blocker for ads and trackers, which you can turn on in the preferences. It does not stop the ads in YouTube videos,
   but uBlock Origin does
 - Mobile websites on phones
+- A star at the end of the address for the bookmark of the page and its folder, and a magnifier for its zoom level, except in the
+  style of GNOME
 - Incognito windows, bookmarks in a sidebar, history, and session restore. Ctrl+Shift+T opens closed tabs and whole windows
   again, also after a restart, and the list of tabs has them all
 - Downloads, with a list of the finished ones that stays after a restart

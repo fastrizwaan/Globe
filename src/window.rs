@@ -1110,7 +1110,10 @@ impl Window {
             tab.take_picture(&url);
         }
         if let Some(page) = store::bookmarks().into_iter().find(|page| page.url == url) {
-            library::edit_bookmark(self, page, new);
+            // In the style of GNOME and in narrow windows, there is a dialog instead.
+            if !self.location.edit_bookmark(&page, new) {
+                library::edit_bookmark(self, page, new);
+            }
         }
     }
 
