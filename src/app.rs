@@ -51,12 +51,13 @@ pub fn run() -> glib::ExitCode {
         app.add_main_option(name, glib::Char::from(0), glib::OptionFlags::NONE, glib::OptionArg::None, help, None);
     }
     app.connect_handle_local_options(|app, options| {
+        // This reaches the Globe that is running already, if there is one.
+        if let Err(error) = register_app(app) {
+            eprintln!("Globe: {error}");
+            return std::ops::ControlFlow::Break(glib::ExitCode::FAILURE);
+        }
         for (name, action) in [("new-window", "new-window"), ("private-window", "new-private-window")] {
             if options.contains(name) {
-                // This reaches the Globe that is running already, if there is one.
-                if app.register(gio::Cancellable::NONE).is_err() {
-                    return std::ops::ControlFlow::Break(glib::ExitCode::FAILURE);
-                }
                 app.activate_action(action, None);
                 if app.is_remote() {
                     return std::ops::ControlFlow::Break(glib::ExitCode::SUCCESS);
@@ -77,8 +78,10 @@ pub fn run() -> glib::ExitCode {
         start_engine();
     });
     app.connect_activate(|_| {
+        if !STARTED.get() {
+            raise_notice();
         // An option may have opened a window already.
-        if STARTED.get() && !OWN_WINDOW.take() {
+        } else if !OWN_WINDOW.take() {
             open_first_window(&[]);
         }
     });
@@ -86,6 +89,8 @@ pub fn run() -> glib::ExitCode {
         if STARTED.get() {
             let urls: Vec<_> = files.iter().map(address_of).collect();
             open_first_window(&urls);
+        } else {
+            raise_notice();
         }
     });
     app.connect_shutdown(|_| {
@@ -99,6 +104,17 @@ pub fn run() -> glib::ExitCode {
         eprintln!("Globe: cannot restart: {}", std::process::Command::new(exe).exec());
     }
     code
+}
+
+/// This fails if another Globe is there but quits before it answers. This one then takes its place.
+fn register_app(app: &adw::Application) -> Result<(), glib::Error> {
+    for _ in 0..10 {
+        if app.register(gio::Cancellable::NONE).is_ok() {
+            return Ok(());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    app.register(gio::Cancellable::NONE)
 }
 
 /// An argument such as "example.com" arrives as a file that does not exist.
@@ -173,8 +189,8 @@ fn add_actions(app: &adw::Application) {
         action.connect_activate(move |_, _| run());
         app.add_action(&action);
     };
-    add("new-window", || { new_window(false).present(); });
-    add("new-private-window", || { new_window(true).present(); });
+    add("new-window", || if STARTED.get() { new_window(false).present() } else { raise_notice() });
+    add("new-private-window", || if STARTED.get() { new_window(true).present() } else { raise_notice() });
     add("quit", quit);
     add("restart", || {
         RESTART.set(true);
@@ -202,6 +218,14 @@ fn about(window: &Window) {
     about.present(Some(&window.window));
 }
 
+/// Without the engine, there is only a window that tells why, which another start of Globe brings to the front.
+fn raise_notice() {
+    if let Some(window) = application().active_window() {
+        window.present();
+    }
+}
+
+/// Opens the last session or, if Globe runs already, brings one of its windows to the front.
 fn open_first_window(urls: &[String]) {
     if !SESSION_OPENED.replace(true) {
         let mut session = store::last_session();
@@ -220,7 +244,15 @@ fn open_first_window(urls: &[String]) {
             new_window(false);
         }
     }
-    let window = windows().into_iter().rev().find(|window| !window.private).unwrap_or_else(|| new_empty_window(false));
+    let normal = || windows().into_iter().rev().filter(|window| !window.private);
+    // A window that is closing would be gone in a moment, unless one of its pages asks whether to leave.
+    let asks = || normal().find(|window| urls.is_empty() && window.all_tabs().iter().any(|tab| tab.dialog.borrow().is_some()));
+    let window = normal().find(|window| !window.closing.get()).or_else(asks);
+    // It opens again by itself.
+    if window.is_none() && urls.is_empty() && RESTART.get() {
+        return;
+    }
+    let window = window.unwrap_or_else(|| new_empty_window(false));
     for url in urls {
         window.add_tab(None, true).load(url);
     }

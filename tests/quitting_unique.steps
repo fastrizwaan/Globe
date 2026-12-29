@@ -1,0 +1,5 @@
+# A Globe that quits before it answers another one must not take that one with it. This one is frozen, and then killed.
+wait 4
+sh pid=$(pgrep -f "ladybird-hub.*$OUT/dat[a]" | xargs ps -o ppid= -p | tr -d ' '); kill -STOP $pid; (sleep 1.5; kill -KILL $pid) > /dev/null 2>&1 & echo froze Globe
+run http://127.0.0.1:PORT/second.html
+# It says that the second process is still running, as it is the only one now.

@@ -938,7 +938,7 @@ impl Window {
             before.remove();
         }
     }
-    fn all_tabs(&self) -> Vec<Tab> {
+    pub fn all_tabs(&self) -> Vec<Tab> {
         (0..self.tabs.n_pages()).filter_map(|i| app::tab_with_root(&self.tabs.nth_page(i).child())).collect()
     }
     pub fn session(&self) -> (Vec<store::Page>, u32) {
