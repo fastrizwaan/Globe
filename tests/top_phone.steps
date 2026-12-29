@@ -1,0 +1,11 @@
+# A page starts at the very top of a narrow window, also after something was searched in it.
+wait 4
+shot page
+key ctrl+f
+wait .8
+text guard
+wait .6
+shot find
+key Escape
+wait .8
+shot closed

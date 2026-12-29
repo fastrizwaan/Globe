@@ -197,6 +197,9 @@ window.edge:not(.narrow) headerbar, window.firefox:not(.narrow) headerbar { min-
 window.edge:not(.narrow) headerbar > windowhandle > box, window.firefox:not(.narrow) headerbar > windowhandle > box { min-height: 0; padding: 4px 4px 4px 5px; }
 window.edge:not(.narrow) headerbar box.buttons > button.image-button, window.edge:not(.narrow) headerbar box.buttons > menubutton > button, window.firefox:not(.narrow) headerbar box.buttons > button.image-button, window.firefox:not(.narrow) headerbar box.buttons > menubutton > button { min-width: 30px; min-height: 30px; margin: 1px 0; padding: 0; }
 window.edge:not(.narrow) toolbarview > .top-bar .collapse-spacing, window.firefox:not(.narrow) toolbarview > .top-bar .collapse-spacing { padding-bottom: 0; }
+/* There is nothing at the top of a narrow window, unless something is searched in the page. */
+window.narrow:not(.finding) toolbarview.browser > .top-bar .collapse-spacing { padding-top: 0; padding-bottom: 0; }
+window.narrow:not(.finding) toolbarview.browser > .top-bar, window.narrow:not(.finding) toolbarview.browser > .top-bar.raised { box-shadow: none; }
 window.edge:not(.narrow) headerbar box.buttons > button.image-button, window.edge:not(.narrow) headerbar box.buttons > menubutton > button { border-radius: 5px; }
 window.edge:not(.narrow):not(.incognito) headerbar box.buttons > button:hover, window.edge:not(.narrow):not(.incognito) headerbar box.buttons > menubutton > button:hover, window.firefox:not(.narrow):not(.incognito) headerbar box.buttons > button:hover, window.firefox:not(.narrow):not(.incognito) headerbar box.buttons > menubutton > button:hover { background-color: var(--button-hover); }
 window.edge:not(.narrow) .location .linked > button, window.edge:not(.narrow) .location .linked > menubutton > button, window.edge:not(.narrow) .location entry { min-height: 30px; }

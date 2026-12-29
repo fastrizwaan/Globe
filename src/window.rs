@@ -207,6 +207,11 @@ impl Window {
         let find_bar = gtk::SearchBar::builder().child(&find_box).show_close_button(true).build();
         find_bar.connect_entry(&find_entry);
 
+        // Of what is at the top, a narrow window only has this.
+        find_bar.connect_search_mode_enabled_notify(|bar| if let Some(root) = bar.root() {
+            if bar.is_search_mode() { root.add_css_class("finding") } else { root.remove_css_class("finding") }
+        });
+
         let toasts = adw::ToastOverlay::new();
         let page = gtk::Overlay::builder().child(&tabs).build();
         let corners = [(gtk::Align::Start, gtk::Align::Start), (gtk::Align::End, gtk::Align::Start), (gtk::Align::Start, gtk::Align::End), (gtk::Align::End, gtk::Align::End)].map(|(x, y)| {
