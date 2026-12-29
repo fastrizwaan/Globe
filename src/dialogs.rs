@@ -56,8 +56,11 @@ pub fn ask(tab: &Tab, event: Event) {
         Kind::BeforeUnload => {
             let dialog = dialog("Leave Page?", "Changes that you made may not be saved.", Some("_Stay"), "_Leave");
             dialog.set_response_appearance("ok", adw::ResponseAppearance::Destructive);
+            let asked = tab.clone();
             present(tab, &dialog, move |response| {
                 if response != "ok" {
+                    // Or the page would seem stuck the next time, and close without asking.
+                    asked.close_requested.set(None);
                     app::closing_was_declined();
                 }
                 unsafe { ffi::gb_answer_yes_no(view, id, response == "ok") };
