@@ -16,7 +16,12 @@ esac
 # What an earlier run made for another release.
 [ "$(cat engine/VERSION 2>/dev/null)" = $version ] || rm -rf engine third_party/ladybird build/gen
 # The bridge depends on the exact layout of this release's classes, so no other version will do.
-installed() { flatpak info org.ladybird.Ladybird 2>/dev/null | sed -n 's/^ *Version: //p'; }
+# Others, such as FlatPark, package Ladybird with its files in other places, which does not count.
+installed() {
+  if [ -d "$(flatpak info --show-location org.ladybird.Ladybird 2>/dev/null)/files/lib" ]; then
+    flatpak info org.ladybird.Ladybird | sed -n 's/^ *Version: //p'
+  fi
+}
 if [ ! -d engine/libexec ]; then
   if [ "$1" = --get-engine ] && [ "$(installed)" != $version ]; then
     # In a folder of its own, so that a Ladybird on the system stays as it is.
@@ -27,7 +32,7 @@ if [ ! -d engine/libexec ]; then
     flatpak update --user --noninteractive --no-deps --no-related --commit=$commit org.ladybird.Ladybird
   fi
   have=$(installed)
-  [ "$have" = "$version" ] || { echo "This needs the flatpak org.ladybird.Ladybird in version $version, but found: ${have:-none}. With --get-engine, it is downloaded." >&2; exit 1; }
+  [ "$have" = "$version" ] || { echo "This needs the flatpak org.ladybird.Ladybird from Ladybird's own repository in version $version, but found: ${have:-none}. With --get-engine, it is downloaded." >&2; exit 1; }
   from=$(flatpak info --show-location org.ladybird.Ladybird)/files
   mkdir -p engine
   for part in bin lib libexec share ssl COMMIT; do cp -a "$from/$part" engine/; done
