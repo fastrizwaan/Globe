@@ -38,22 +38,33 @@ fn is_phone() -> bool {
     !monitors.is_empty() && monitors.iter().all(|area| area.width().min(area.height()) < 540)
 }
 
+/// Whether this is a page of the store for extensions. It hides most of them from phones, although Globe can install them there.
+pub fn is_extension_store(url: &str) -> bool {
+    store::host(url) == "addons.mozilla.org"
+}
+
 /// Tells websites whether this is a phone. Many send another page then, no matter how narrow the window is.
-fn send_version() {
+/// The engine tells all pages the same, so they are told of a desktop while the store for extensions is on the screen or about
+/// to be loaded. Returns whether this has changed.
+pub fn send_version(loading: Option<&str>) -> bool {
     thread_local!(static SENT: Cell<bool> = const { Cell::new(false) });
     let mobile = match store::text("website-version").as_deref() {
         Some("mobile") => true,
         Some("desktop") => false,
         _ => is_phone(),
     };
+    let mobile = mobile && !loading.is_some_and(is_extension_store)
+        && !app::windows().iter().filter_map(Window::current).any(|tab| is_extension_store(&tab.url.borrow()));
     // The engine empties its cache for this, and starts as a desktop.
-    if SENT.replace(mobile) != mobile {
+    let changed = SENT.replace(mobile) != mobile;
+    if changed {
         unsafe { ffi::gb_set_mobile(mobile) };
     }
+    changed
 }
 
 pub fn send_to_engine() {
-    send_version();
+    send_version(None);
     // This used to darken websites under a light theme too. Whoever had it on keeps dark websites.
     if !store::flag("darken-prepared", false) {
         if engine::settings()["content"]["enableForceDark"] == true {
@@ -432,7 +443,7 @@ fn version_row() -> adw::ComboRow {
         .model(&gtk::StringList::new(&["Automatic", "Desktop", "Mobile"])).selected(VERSIONS.iter().position(|version| current.as_deref() == Some(*version)).unwrap_or(0) as u32).build();
     row.connect_selected_notify(|row| {
         store::set("website-version", VERSIONS[row.selected() as usize]);
-        send_version();
+        send_version(None);
     });
     row
 }

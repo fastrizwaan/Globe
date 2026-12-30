@@ -1074,6 +1074,7 @@ impl Window {
             self.find_bar.set_search_mode(false);
         }
         self.location.leave();
+        preferences::send_version(None);
         tab.wake();
         self.show_state(&tab);
         if tab.view() != 0 {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A tab: its page, and what is shown over or instead of the page.
-use crate::{app, dialogs, engine::{self, Event, Kind}, ffi, page_view::{PageView, Swipe}, start_page, store};
+use crate::{app, dialogs, engine::{self, Event, Kind}, ffi, page_view::{PageView, Swipe}, preferences, start_page, store};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::{cell::{Cell, RefCell}, rc::Rc};
@@ -210,6 +210,7 @@ impl Tab {
             self.page.attach(view);
         }
         self.set_url(url.to_owned());
+        preferences::send_version(Some(url));
         self.stack.set_visible_child_name("page");
         if !discarded.is_some_and(|discarded| discarded.restore(self.view())) {
             engine::load(self.view(), url);
@@ -293,7 +294,13 @@ impl Tab {
                 self.zoom.set(event.x);
                 // Until something commits, a new page is blank, and the address that was asked for says more.
                 if event.text() != "about:blank" || self.url.borrow().is_empty() {
-                    self.set_url(event.s1.unwrap_or_default());
+                    let url = event.s1.unwrap_or_default();
+                    let is_new = *self.url.borrow() != url;
+                    self.set_url(url.clone());
+                    // A link led to the store for extensions, which was asked for its version for phones.
+                    if is_new && preferences::send_version(Some(&url)) && preferences::is_extension_store(&url) {
+                        engine::load(self.view(), &url);
+                    }
                 }
                 self.title.replace(event.s2.unwrap_or_default());
                 self.changed();
