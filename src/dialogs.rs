@@ -263,6 +263,20 @@ pub fn select(tab: &Tab, event: Event) {
     show_popover(tab, &popover, event.a, event.b, event.c, event.d);
 }
 
+/// Where text that was selected on a page leads, if all of it is the address of a website.
+fn selected_address(text: &str) -> Option<String> {
+    let text = text.trim();
+    let has_scheme = text.get(..8).is_some_and(|start| start.eq_ignore_ascii_case("https://")) || text.get(..7).is_some_and(|start| start.eq_ignore_ascii_case("http://"));
+    // Without a scheme, it may also be an e-mail address or a number such as 3.14.
+    let host = text.split(['/', '?', '#']).next().unwrap_or_default();
+    let is_number = host.chars().all(|c| c.is_ascii_digit() || c == '.') && host.split('.').count() != 4;
+    if text.contains(char::is_whitespace) || !has_scheme && (host.contains('@') || !host.contains('.') || is_number) {
+        return None;
+    }
+    // A page must not lead to files or to pages of the browser this way.
+    engine::url_from_input(text).filter(|url| url.starts_with("https://") || url.starts_with("http://"))
+}
+
 pub fn context_menu(tab: &Tab, event: Event) {
     let view = event.view;
     let flags = event.c;
@@ -294,7 +308,7 @@ pub fn context_menu(tab: &Tab, event: Event) {
     };
     let open = |url: &str| -> Box<dyn Fn()> {
         let (url, tab) = (url.to_owned(), tab.clone());
-        Box::new(move || app::open_beside(&tab, &url))
+        Box::new(move || app::open_beside(&tab, &url, false))
     };
     let window = |action: &'static str| -> Box<dyn Fn()> {
         let page = tab.page.clone();
@@ -336,10 +350,20 @@ pub fn context_menu(tab: &Tab, event: Event) {
             ("select-all", "Select _All", true, edit(6)),
         ]);
     } else if let Some(text) = &selection {
-        let short: String = text.trim().chars().take(24).collect();
-        let more = if text.trim().chars().count() > 24 { "…" } else { "" };
-        let label = format!("Search {} for “{}{more}”", store::search_engine().name, short.replace('_', "__"));
-        section(vec![("copy", "_Copy", true, edit(3)), ("search", &label, true, open(&store::search_url(text)))]);
+        // An underscore would mark the letter for the keyboard.
+        let short = |most: usize| {
+            let short: String = text.trim().chars().take(most).collect();
+            format!("{}{}", short.replace('_', "__"), if text.trim().chars().count() > most { "…" } else { "" })
+        };
+        let (name, label, run) = match selected_address(text) {
+            Some(url) => {
+                let tab = tab.clone();
+                let go: Box<dyn Fn()> = Box::new(move || app::open_beside(&tab, &url, true));
+                ("go", format!("_Go to {}", short(48)), go)
+            }
+            None => ("search", format!("Search {} for “{}”", store::search_engine().name, short(24)), open(&store::search_url(text))),
+        };
+        section(vec![("copy", "_Copy", true, edit(3)), (name, &label, true, run)]);
     } else if flags & (engine::MENU_LINK | engine::MENU_IMAGE | engine::MENU_MEDIA) == 0 && !tab.is_popup {
         section(vec![
             ("back", "_Back", tab.has(engine::CAN_GO_BACK), window("win.back")),

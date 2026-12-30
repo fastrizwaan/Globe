@@ -430,9 +430,10 @@ pub fn switch_to(tab: &Tab, from: &impl IsA<gtk::Widget>) {
         window.tab_was_closed(&left);
     }
 }
-pub fn open_beside(tab: &Tab, url: &str) {
+/// Opens a page in a new tab next to this one, and shows it at once if it should.
+pub fn open_beside(tab: &Tab, url: &str, show: bool) {
     if let Some(window) = Window::of(&tab.root) {
-        window.add_tab(Some(tab).filter(|tab| !tab.is_popup), tab.is_popup).load(url);
+        window.add_tab(Some(tab).filter(|tab| !tab.is_popup), show || tab.is_popup).load(url);
     }
 }
 pub fn ask_for_next_download() {
