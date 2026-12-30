@@ -60,7 +60,8 @@ pub fn page() -> adw::NavigationPage {
         page.add(&group);
     }
     let file = adw::PreferencesGroup::builder().description(format!("To use the same shortcuts on another computer, copy this file:\n{}", glib::markup_escape_text(&shortcuts::file().to_string_lossy()))).build();
-    let all = adw::ButtonRow::builder().title("Reset All").css_classes(["destructive-action"]).build();
+    let all = adw::ButtonRow::builder().title("Reset All").build();
+    all.add_css_class("destructive-action");
     file.add(&all);
     page.add(&file);
     refresh(&rows);
