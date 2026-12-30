@@ -374,11 +374,13 @@ window.themed.strip:not(.incognito):not(.narrow) .location .bookmark-panel entry
 .swipe-sign.enough { color: var(--accent-fg-color); background-color: var(--accent-bg-color); }
 .link-status { padding: 4px 10px; border-radius: 0 9px 0 0; font-size: smaller; }
 button.site { padding: 18px 12px; }
+button.site.compact { padding: 6px; }
 button.site.bookmark { padding: 0; }
 button.site.bookmark .picture { border-radius: 12px 12px 0 0; background-color: alpha(currentColor, .06); }
 button.site.bookmark .name { font-weight: normal; padding: 6px 9px; }
 .bookmark-picture { border-radius: 6px; background-color: alpha(currentColor, .06); }
 button.site.add { color: alpha(currentColor, .6); }
+.tiles > flowboxchild { padding: 0; }
 .tile menubutton { margin: 4px; }
 .tile menubutton > button { min-width: 26px; min-height: 26px; padding: 0; opacity: 0; color: var(--popover-fg-color); background-color: var(--popover-bg-color); }
 .narrow .tile menubutton > button, .tile:hover menubutton > button, .tile menubutton > button:checked, .tile menubutton > button:focus-visible { opacity: 1; }

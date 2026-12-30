@@ -19,7 +19,7 @@ wait 0.8
 shot menu
 key Escape
 wait 0.5
-drag 360 240 180 240
+drag 400 240 250 240
 wait 1.2
 shot dragged
 key ctrl+alt+b
@@ -33,12 +33,12 @@ wait 1
 shot search
 key Escape
 wait 0.8
-click 530 250
+click 600 250
 wait 1.2
 text 127.0.0.1:PORT/moved
 key Return
 wait 1
-click 530 240
+click 600 240
 wait 3.5
 key ctrl+t
 wait 1.2

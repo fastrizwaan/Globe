@@ -24,7 +24,7 @@ Globe is an independent project, not made or endorsed by the Ladybird Browser In
   not for addresses. Preferences, Search Suggestions turns them off
 - **Dark websites**: in the dark style, Globe also darkens websites that only have a light one. Preferences can turn it off
 - A start page with your bookmarks as pictures of their pages, and the websites that you visit most. Search the bookmarks, drag them
-  into order, and choose the columns, rows, sizes and a background image. Or have any website for new tabs
+  into order, and choose the columns, rows, sizes, the space on both sides and a background image. Or have any website for new tabs
 - **Four styles**: tabs, sizes and colors like those of Chrome, which is the default, of Edge or of Firefox, or the style of
   GNOME. Choose in Preferences, Application Style
 - **Shortcuts that you can change**, in the preferences or in a text file that you can copy to another computer

@@ -10,6 +10,14 @@ const SIZES: [(&str, i32); 4] = [("Small", 116), ("Medium", 152), ("Large", 208)
 /// The size that pictures of pages are kept in, which is enough for the largest tiles on a screen with many pixels.
 pub const PICTURE: (f32, f32) = (528.0, 330.0);
 const SPACE: i32 = 12;
+/// How many percent of the window the tiles take. The rest is free space on both sides.
+const WIDTH: i64 = 70;
+/// There is no such space in windows that have no more room than this.
+const NARROW: i32 = 600;
+/// Tiles are not made smaller than this for the number of columns that was chosen.
+const LEAST: i32 = 72;
+/// Tiles of sites that are narrower than this only have an icon and a name, to be no higher than those of bookmarks.
+const COMPACT: i32 = 130;
 /// The background is kept no larger than this.
 const BACKGROUND_SIZE: i32 = 2560;
 
@@ -20,39 +28,49 @@ struct Layout {
     /// None means as many as it takes.
     rows: Option<i64>,
     width: i32,
+    /// What a tile asks for. It is less than their width, so that the window can still be made smaller.
+    least: i32,
 }
 
 struct Section {
     name: &'static str,
     title: &'static str,
-    columns: i64,
     rows: i64,
 }
-const BOOKMARKS: Section = Section { name: "bookmarks", title: "Bookmarks", columns: 5, rows: 0 };
-const SITES: Section = Section { name: "sites", title: "Most Visited", columns: 6, rows: 3 };
+const BOOKMARKS: Section = Section { name: "bookmarks", title: "Bookmarks", rows: 0 };
+const SITES: Section = Section { name: "sites", title: "Most Visited", rows: 4 };
 
 impl Section {
     fn key(&self, what: &str) -> String {
         format!("start-{}-{what}", self.name)
     }
-    fn size(&self) -> usize {
-        (store::number(&self.key("size"), 1).max(0) as usize).min(SIZES.len() - 1)
-    }
-    fn layout(&self) -> Layout {
+    /// Of tiles that fill this much room next to each other. Either their number was chosen, or about how wide they are.
+    fn layout(&self, room: i32) -> Layout {
         let rows = store::number(&self.key("rows"), self.rows).clamp(0, 50);
-        Layout {
-            shown: store::flag(&self.key("shown"), true),
-            columns: store::number(&self.key("columns"), self.columns).clamp(1, 12),
-            rows: (rows > 0).then_some(rows),
-            width: SIZES[self.size()].1,
-        }
+        let chosen = store::number("start-columns", 0).clamp(0, 12) as i32;
+        let wanted = SIZES[size()].1;
+        let width = |columns: i32| (room - (columns - 1) * SPACE) / columns;
+        let fitting = |width: i32| ((room + SPACE) / (width + SPACE)).max(1);
+        let (columns, least) = if chosen > 0 { (chosen.min(fitting(LEAST)), LEAST) } else {
+            let fewer = fitting(wanted);
+            let columns = if (wanted - width(fewer + 1)).abs() < (width(fewer) - wanted).abs() { fewer + 1 } else { fewer };
+            // No tile gets narrower than this, except when there is only one column.
+            (columns, wanted * 3 / 5)
+        };
+        Layout { shown: store::flag(&self.key("shown"), true), columns: columns as i64, rows: (rows > 0).then_some(rows), width: width(columns).max(1), least }
     }
+}
+
+/// Of the tiles in both sections, which had their own sizes before.
+fn size() -> usize {
+    (store::number("start-size", store::number("start-bookmarks-size", 1)).max(0) as usize).min(SIZES.len() - 1)
 }
 
 struct Start {
     /// The page keeps this, so this must not keep the page.
     root: glib::WeakRef<gtk::Overlay>,
     stack: glib::WeakRef<gtk::Stack>,
+    scroller: glib::WeakRef<gtk::ScrolledWindow>,
     clamp: glib::WeakRef<adw::Clamp>,
     background: gtk::Picture,
     search: gtk::SearchEntry,
@@ -61,10 +79,18 @@ struct Start {
     shows_all: std::cell::Cell<bool>,
     bookmarks: (gtk::Box, gtk::FlowBox),
     sites: (gtk::Box, gtk::FlowBox),
+    /// Gives the tiles of both sections the same height.
+    heights: gtk::SizeGroup,
+    /// The columns and the room that they were made for.
+    fitted: std::cell::Cell<(i64, i32)>,
+    /// The pictures in the tiles of bookmarks, whose height follows their width.
+    pictures: RefCell<Vec<glib::WeakRef<gtk::Widget>>>,
 }
 
 thread_local! {
     static PAGES: RefCell<Vec<Weak<Start>>> = const { RefCell::new(Vec::new()) };
+    /// How wide the page was that was seen last, which a new one is likely to be too.
+    static SEEN_WIDTH: std::cell::Cell<i32> = const { std::cell::Cell::new(0) };
     static BACKGROUND: RefCell<Option<gdk::Texture>> = const { RefCell::new(None) };
 }
 
@@ -83,8 +109,9 @@ pub fn new(private: bool) -> gtk::Widget {
         if let Some(end) = end {
             heading.append(end);
         }
-        let tiles = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).homogeneous(true).halign(gtk::Align::Start)
-            .min_children_per_line(1).column_spacing(SPACE as u32).row_spacing(SPACE as u32).build();
+        // The pictures in the tiles expand, but this must not take the free space of a page with few tiles.
+        let tiles = gtk::FlowBox::builder().vexpand(false).selection_mode(gtk::SelectionMode::None).homogeneous(true)
+            .min_children_per_line(1).css_classes(["tiles"]).column_spacing(SPACE as u32).row_spacing(SPACE as u32).build();
         let whole = gtk::Box::new(gtk::Orientation::Vertical, 18);
         whole.append(&heading);
         whole.append(&tiles);
@@ -95,7 +122,7 @@ pub fn new(private: bool) -> gtk::Widget {
     let all = gtk::Button::builder().halign(gtk::Align::Center).css_classes(["pill"]).build();
     bookmarks.0.append(&all);
     let sites = section(&SITES, None);
-    let clamp = adw::Clamp::builder().child(&content).build();
+    let clamp = adw::Clamp::builder().unit(adw::LengthUnit::Px).child(&content).build();
     let empty = adw::StatusPage::builder().icon_name(crate::APP_ID).title("Welcome to Globe")
         .description("Type an address or a search above to begin. Your bookmarks and the sites you visit most will appear here.").build();
     let add = gtk::Button::builder().label("_Add Bookmark").use_underline(true).halign(gtk::Align::Center).css_classes(["pill"]).build();
@@ -103,7 +130,8 @@ pub fn new(private: bool) -> gtk::Widget {
     empty.set_child(Some(&add));
     let stack = gtk::Stack::new();
     stack.add_named(&empty, Some("empty"));
-    stack.add_named(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&clamp).build(), Some("sites"));
+    let scroller = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&clamp).build();
+    stack.add_named(&scroller, Some("sites"));
     let background = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).can_shrink(true).build();
     let customize = gtk::Button::builder().icon_name("emblem-system-symbolic").tooltip_text("Customize This Page").halign(gtk::Align::End).valign(gtk::Align::End)
         .margin_bottom(SPACE).margin_end(SPACE).css_classes(["circular", "customize"]).build();
@@ -113,8 +141,14 @@ pub fn new(private: bool) -> gtk::Widget {
     root.add_overlay(&customize);
 
     let start = Rc::new(Start {
-        root: root.downgrade(), stack: stack.downgrade(), clamp: clamp.downgrade(), background, search: search.clone(), all: all.clone(),
-        shows_all: Default::default(), bookmarks, sites,
+        root: root.downgrade(), stack: stack.downgrade(), scroller: scroller.downgrade(), clamp: clamp.downgrade(), background, search: search.clone(), all: all.clone(),
+        shows_all: Default::default(), bookmarks, sites, heights: gtk::SizeGroup::new(gtk::SizeGroupMode::Vertical), fitted: Default::default(), pictures: Default::default(),
+    });
+    // Widgets cannot change while they are given their places, so this waits until that is done.
+    let weak = Rc::downgrade(&start);
+    scroller.hadjustment().connect_page_size_notify(move |_| {
+        let weak = weak.clone();
+        glib::idle_add_local_once(move || if let Some(start) = weak.upgrade().filter(|start| start.is_seen()) { start.resized() });
     });
     PAGES.with_borrow_mut(|pages| {
         pages.retain(|page| page.strong_count() > 0);
@@ -150,11 +184,7 @@ pub fn new(private: bool) -> gtk::Widget {
 pub fn refresh() {
     let pages: Vec<_> = PAGES.with_borrow(|pages| pages.iter().filter_map(Weak::upgrade).collect());
     for start in pages.iter().filter(|start| start.is_seen()) {
-        start.fill();
-        // A window without a focused widget does not hear of keys, and the focused one may be gone.
-        if let Some(root) = start.root.upgrade() && root.root().is_some_and(|window| window.focus().is_none()) {
-            root.grab_focus();
-        }
+        start.refill();
     }
 }
 
@@ -163,17 +193,61 @@ impl Start {
         self.stack.upgrade().is_some_and(|stack| stack.is_mapped())
     }
 
+    /// Measured without the scroll bar, which may come and go with the height of the tiles.
+    fn room(&self) -> i32 {
+        let width = self.scroller.upgrade().map_or(0, |scroller| scroller.width());
+        if width > 0 {
+            SEEN_WIDTH.set(width);
+        }
+        let width = Some(SEEN_WIDTH.get()).filter(|width| *width > 0).unwrap_or_else(|| store::number("window-width", 1100) as i32);
+        let whole = (width - 2 * SPACE).max(1);
+        let part = whole as i64 * store::number("start-width", WIDTH).clamp(40, 100) / 100;
+        (part as i32).max(whole.min(NARROW))
+    }
+
+    /// Leaves the rest of the window free, on both sides.
+    fn set_room(&self, room: i32) {
+        if let Some(clamp) = self.clamp.upgrade() {
+            clamp.set_maximum_size(room + 2 * SPACE);
+            clamp.set_tightening_threshold(room + 2 * SPACE);
+        }
+    }
+
+    /// Fits the tiles into a window that has another width now.
+    fn resized(&self) {
+        let (room, (columns, before)) = (self.room(), self.fitted.get());
+        if room == before {
+            return;
+        }
+        let bookmarks = BOOKMARKS.layout(room);
+        if bookmarks.columns != columns || (bookmarks.width < COMPACT) != (BOOKMARKS.layout(before).width < COMPACT) {
+            return self.refill();
+        }
+        self.fitted.set((columns, room));
+        self.set_room(room);
+        for picture in self.pictures.borrow().iter().filter_map(glib::WeakRef::upgrade) {
+            picture.set_size_request(bookmarks.least, height(bookmarks.width));
+        }
+    }
+
+    fn refill(&self) {
+        self.fill();
+        // A window without a focused widget does not hear of keys, and the focused one may be gone.
+        if let Some(root) = self.root.upgrade() && root.root().is_some_and(|window| window.focus().is_none()) {
+            root.grab_focus();
+        }
+    }
+
     fn fill(&self) {
-        let (Some(root), Some(stack), Some(clamp)) = (self.root.upgrade(), self.stack.upgrade(), self.clamp.upgrade()) else { return };
-        let (bookmarks, sites) = (BOOKMARKS.layout(), SITES.layout());
+        let (Some(root), Some(stack)) = (self.root.upgrade(), self.stack.upgrade()) else { return };
+        let room = self.room();
+        let (bookmarks, sites) = (BOOKMARKS.layout(room), SITES.layout(room));
+        self.fitted.set((bookmarks.columns, room));
         // Without a limit on its rows, as many as there are for the bookmarks would be a very long page.
         let pages = if sites.shown { store::most_visited((sites.columns * sites.rows.unwrap_or(SITES.rows)) as usize) } else { Vec::new() };
         let has_bookmarks = store::has_bookmarks();
         stack.set_visible_child_name(if pages.is_empty() && !has_bookmarks && (bookmarks.shown || sites.shown) { "empty" } else { "sites" });
-        let width = |layout: &Layout| if layout.shown { layout.columns as i32 * (layout.width + SPACE) + SPACE } else { 0 };
-        let width = width(&bookmarks).max(width(&sites)).max(360);
-        clamp.set_maximum_size(width);
-        clamp.set_tightening_threshold(width);
+        self.set_room(room);
         self.bookmarks.0.set_visible(bookmarks.shown);
         self.sites.0.set_visible(!pages.is_empty());
         self.search.set_visible(has_bookmarks);
@@ -181,7 +255,9 @@ impl Start {
         self.sites.1.remove_all();
         self.sites.1.set_max_children_per_line(sites.columns as u32);
         for page in &pages {
-            self.sites.1.append(&site_tile(page, sites.width));
+            let tile = site_tile(page, sites.least, sites.width < COMPACT);
+            self.heights.add_widget(&tile);
+            self.sites.1.append(&tile);
         }
         let background = background();
         if background.is_some() { root.add_css_class("has-background") } else { root.remove_css_class("has-background") }
@@ -189,7 +265,7 @@ impl Start {
     }
 
     fn fill_bookmarks(&self) {
-        let layout = BOOKMARKS.layout();
+        let layout = BOOKMARKS.layout(self.room());
         let tiles = &self.bookmarks.1;
         tiles.remove_all();
         self.all.set_visible(false);
@@ -206,17 +282,23 @@ impl Start {
             self.all.set_label(&if self.shows_all.get() { "Show Fewer".to_owned() } else { format!("Show All {}", bookmarks.len()) });
         }
         let places = if self.shows_all.get() { usize::MAX } else { places };
-        let mut pictures = Vec::new();
+        let (mut pictures, mut sized) = (Vec::new(), Vec::new());
         for page in bookmarks.iter().take(places) {
-            let (tile, picture) = bookmark_tile(page, layout.width);
+            let (tile, picture) = bookmark_tile(page, layout.least, height(layout.width));
+            self.heights.add_widget(&tile);
             tiles.append(&tile);
             pictures.push((page.url.clone(), picture.downgrade()));
+            sized.push(picture.upcast::<gtk::Widget>().downgrade());
         }
         if text.is_empty() {
-            tiles.append(&add_tile(layout.width));
+            let (tile, picture) = add_tile(layout.least, height(layout.width));
+            self.heights.add_widget(&tile);
+            tiles.append(&tile);
+            sized.push(picture.upcast::<gtk::Widget>().downgrade());
         } else if bookmarks.is_empty() {
             tiles.append(&gtk::Label::builder().label("No Results").css_classes(["dim-label"]).build());
         }
+        self.pictures.replace(sized);
         load_pictures(pictures, layout.width);
     }
 }
@@ -232,7 +314,7 @@ pub fn load_pictures(pictures: Vec<(String, glib::WeakRef<adw::Bin>)>, width: i3
         let Some(bin) = bin.upgrade() else { return glib::ControlFlow::Break };
         let picture = store::picture(&url).and_then(|png| {
             let stream = gio::MemoryInputStream::from_bytes(&glib::Bytes::from_owned(png));
-            Pixbuf::from_stream_at_scale(&stream, width * bin.scale_factor(), -1, true, gio::Cancellable::NONE).ok()
+            Pixbuf::from_stream_at_scale(&stream, (width * bin.scale_factor()).min(PICTURE.0 as i32), -1, true, gio::Cancellable::NONE).ok()
         });
         if let Some(picture) = picture {
             let texture = gdk::Texture::for_pixbuf(&picture);
@@ -253,6 +335,11 @@ fn background() -> Option<gdk::Texture> {
         BACKGROUND.set(gdk::Texture::from_filename(background_path()).ok());
     }
     BACKGROUND.with_borrow(Clone::clone)
+}
+fn forget_background() {
+    store::set("start-background", false);
+    BACKGROUND.take();
+    let _ = std::fs::remove_file(background_path());
 }
 fn choose_background(window: &Window, done: impl Fn() + 'static) {
     let filter = gtk::FileFilter::new();
@@ -305,23 +392,23 @@ pub fn show_options(window: &Window) {
         });
         row
     };
-    let number = |title: &str, key: String, (least, most): (i64, i64), default: i64| {
+    let number = |title: &str, key: String, (least, most): (i64, i64), default: i64, zero: Option<&'static str>| {
         let row = adw::SpinRow::with_range(least as f64, most as f64, 1.0);
         row.set_title(title);
-        // Zero rows are as many as it takes.
-        if least == 0 {
+        // Zero is as many as it takes.
+        if let Some(word) = zero {
             row.set_numeric(false);
-            row.connect_output(|row| {
-                let rows = row.value() as i64;
-                row.set_text(&if rows == 0 { "All".to_owned() } else { rows.to_string() });
+            row.connect_output(move |row| {
+                let number = row.value() as i64;
+                row.set_text(&if number == 0 { word.to_owned() } else { number.to_string() });
                 true
             });
-            row.connect_input(|row| Some(if row.text().trim().eq_ignore_ascii_case("all") { Ok(0.0) } else { row.text().trim().parse().map_err(drop) }));
+            row.connect_input(move |row| Some(if row.text().trim().eq_ignore_ascii_case(word) { Ok(0.0) } else { row.text().trim().parse().map_err(drop) }));
         }
         row.set_value(store::number(&key, default) as f64);
-        if row.value() == 0.0 {
+        if let Some(word) = zero.filter(|_| row.value() == 0.0) {
             // It was zero before, so that nothing has written the word yet.
-            row.set_text("All");
+            row.set_text(word);
         }
         row.connect_value_notify(move |row| {
             store::set(&key, row.value() as i64);
@@ -329,19 +416,32 @@ pub fn show_options(window: &Window) {
         });
         row
     };
+    let group = adw::PreferencesGroup::new();
+    let width = adw::SpinRow::with_range(40.0, 100.0, 5.0);
+    width.set_title("Width");
+    width.set_subtitle("Percent of the window. The rest is free space on both sides");
+    width.set_value(store::number("start-width", WIDTH) as f64);
+    width.connect_value_notify(|row| {
+        store::set("start-width", row.value() as i64);
+        refresh();
+    });
+    group.add(&width);
+    let columns = number("Columns", "start-columns".into(), (0, 12), 0, Some("Auto"));
+    group.add(&columns);
+    let names: Vec<_> = SIZES.iter().map(|size| size.0).collect();
+    let size = adw::ComboRow::builder().title("Size").model(&gtk::StringList::new(&names)).selected(size() as u32).build();
+    size.connect_selected_notify(|row| {
+        store::set("start-size", row.selected() as i64);
+        refresh();
+    });
+    // The number of columns decides it otherwise.
+    columns.bind_property("value", &size, "visible").transform_to(|_, columns: f64| Some(columns == 0.0)).sync_create().build();
+    group.add(&size);
+    page.add(&group);
     for section in [&BOOKMARKS, &SITES] {
         let group = adw::PreferencesGroup::builder().title(section.title).build();
         group.add(&switch("Show on New Tabs", "", section.key("shown")));
-        group.add(&number("Columns", section.key("columns"), (1, 12), section.columns));
-        group.add(&number("Rows", section.key("rows"), if section.rows == 0 { (0, 50) } else { (1, 50) }, section.rows));
-        let names: Vec<_> = SIZES.iter().map(|size| size.0).collect();
-        let size = adw::ComboRow::builder().title("Size").model(&gtk::StringList::new(&names)).selected(section.size() as u32).build();
-        let key = section.key("size");
-        size.connect_selected_notify(move |row| {
-            store::set(&key, row.selected() as i64);
-            refresh();
-        });
-        group.add(&size);
+        group.add(&number("Rows", section.key("rows"), if section.rows == 0 { (0, 50) } else { (1, 50) }, section.rows, (section.rows == 0).then_some("All")));
         if section.name == BOOKMARKS.name {
             group.add(&switch("Pictures of Pages", "Taken when you bookmark or visit a page, and kept on this device", "bookmark-pictures".into()));
         }
@@ -359,18 +459,48 @@ pub fn show_options(window: &Window) {
     });
     update();
     remove.connect_clicked({ let update = update.clone(); move |_| {
-        store::set("start-background", false);
-        BACKGROUND.take();
-        let _ = std::fs::remove_file(background_path());
+        forget_background();
         refresh();
         update();
     } });
+    // The settings from before both sections shared them count as well.
+    let keys: Vec<String> = ["start-width", "start-columns", "start-size", "start-bookmarks-size", "bookmark-pictures", "closed-tabs"].map(String::from).into_iter()
+        .chain([&BOOKMARKS, &SITES].into_iter().flat_map(|section| ["shown", "rows"].map(|what| section.key(what)))).collect();
     let weak = window.downgrade();
     row.connect_activated(move |_| if let Some(window) = weak.upgrade() { choose_background(&window, update.clone()) });
     group.add(&row);
     page.add(&group);
     let group = adw::PreferencesGroup::builder().title("List of Tabs").build();
-    group.add(&number("Recently Closed Tabs", "closed-tabs".into(), (1, 100), crate::tab_list::CLOSED));
+    group.add(&number("Recently Closed Tabs", "closed-tabs".into(), (1, 100), crate::tab_list::CLOSED, None));
+    page.add(&group);
+    let group = adw::PreferencesGroup::new();
+    let reset = adw::ButtonRow::builder().title("Reset to Defaults").build();
+    reset.add_css_class("destructive-action");
+    let weak = window.downgrade();
+    reset.connect_activated(glib::clone!(#[weak] dialog, move |_| {
+        let question = adw::AlertDialog::builder().heading("Reset This Page?")
+            .body("All settings of the new tab page go back to how they were at first, and the background image is removed. Your bookmarks and history stay.")
+            .default_response("cancel").close_response("cancel").build();
+        question.add_responses(&[("cancel", "_Cancel"), ("reset", "_Reset")]);
+        question.set_response_appearance("reset", adw::ResponseAppearance::Destructive);
+        let (weak, keys, options) = (weak.clone(), keys.clone(), dialog.downgrade());
+        question.connect_response(Some("reset"), move |_, _| {
+            for key in &keys {
+                store::set(key, ());
+            }
+            forget_background();
+            library::bookmarks_changed();
+            // It is opened again, to show the settings as they are now.
+            if let Some(options) = options.upgrade() {
+                options.force_close();
+            }
+            if let Some(window) = weak.upgrade() {
+                show_options(&window);
+            }
+        });
+        question.present(Some(&dialog));
+    }));
+    group.add(&reset);
     page.add(&group);
     dialog.add(&page);
     dialog.present(Some(&window.window));
@@ -441,8 +571,8 @@ pub fn ways_to_open(widget: &gtk::Widget, url: &str) -> Vec<menu::Item> {
     items
 }
 
-fn bookmark_tile(page: &Page, width: i32) -> (gtk::Overlay, adw::Bin) {
-    let picture = adw::Bin::builder().child(&icon(&page.url, 32)).width_request(width).height_request(height(width)).overflow(gtk::Overflow::Hidden).css_classes(["picture"]).build();
+fn bookmark_tile(page: &Page, width: i32, height: i32) -> (gtk::Overlay, adw::Bin) {
+    let picture = adw::Bin::builder().child(&icon(&page.url, 32)).width_request(width).height_request(height).vexpand(true).overflow(gtk::Overflow::Hidden).css_classes(["picture"]).build();
     let name = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(6).css_classes(["name"]).build();
     name.append(&icon(&page.url, 16));
     name.append(&gtk::Label::builder().label(title(page)).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).width_chars(1).max_width_chars(1).hexpand(true).build());
@@ -497,19 +627,19 @@ fn bookmark_tile(page: &Page, width: i32) -> (gtk::Overlay, adw::Bin) {
     (whole, picture)
 }
 
-fn add_tile(width: i32) -> gtk::Button {
-    let picture = gtk::Image::builder().icon_name("list-add-symbolic").pixel_size(32).width_request(width).height_request(height(width)).build();
+fn add_tile(width: i32, height: i32) -> (gtk::Button, gtk::Image) {
+    let picture = gtk::Image::builder().icon_name("list-add-symbolic").pixel_size(32).width_request(width).height_request(height).vexpand(true).build();
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content.append(&picture);
-    content.append(&gtk::Label::builder().label("Add Bookmark").css_classes(["name"]).build());
+    content.append(&gtk::Label::builder().label("Add Bookmark").ellipsize(gtk::pango::EllipsizeMode::End).width_chars(1).max_width_chars(1).hexpand(true).css_classes(["name"]).build());
     let button = gtk::Button::builder().child(&content).css_classes(["card", "site", "bookmark", "add"]).build();
     button.connect_clicked(add_bookmark);
-    button
+    (button, picture)
 }
 
-fn site_tile(page: &Page, width: i32) -> gtk::Overlay {
+fn site_tile(page: &Page, width: i32, compact: bool) -> gtk::Overlay {
     let host = store::host(&page.url);
-    let content = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).valign(gtk::Align::Center).build();
     let image = icon(&page.url, 32);
     image.add_css_class("site-icon");
     content.append(&image);
@@ -517,8 +647,10 @@ fn site_tile(page: &Page, width: i32) -> gtk::Overlay {
     let label = |text: &str, classes: &[&str]| gtk::Label::builder().label(text).ellipsize(gtk::pango::EllipsizeMode::End)
         .width_chars(1).max_width_chars(1).hexpand(true).css_classes(classes.to_vec()).build();
     content.append(&label(&title(page), &["heading"]));
-    content.append(&label(&host, &["caption", "dim-label"]));
-    tile(page, &content, |widget, page| {
+    if !compact {
+        content.append(&label(&host, &["caption", "dim-label"]));
+    }
+    let (whole, button) = tile(page, &content, |widget, page| {
         let (added, copied, from, host) = (page.clone(), page.url.clone(), widget.downgrade(), store::host(&page.url));
         vec![ways_to_open(widget, &page.url), vec![
             ("Add to _Bookmarks", Box::new(move || {
@@ -528,5 +660,9 @@ fn site_tile(page: &Page, width: i32) -> gtk::Overlay {
         ], vec![
             ("_Delete Website From History", Box::new(move || app::forget_site(&host))),
         ]]
-    }).0
+    });
+    if compact {
+        button.add_css_class("compact");
+    }
+    whole
 }
