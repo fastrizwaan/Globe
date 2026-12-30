@@ -89,6 +89,16 @@
     <control>touch</control>
   </supports>
   <releases>
+    <release version="0.9.0" date="2026-12-30">
+      <description>
+        <ul>
+          <li>The start page has free space on both sides, and the cards of bookmarks and of the sites visited most have the same size. Choose the width of the page and the number of columns, or let the window decide</li>
+          <li>All settings of the start page can be reset to their defaults</li>
+          <li>The menu of a selected address on a page goes to it, instead of searching for it</li>
+          <li>On phones, addons.mozilla.org lists all extensions, and not only those for Android</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.8.0" date="2026-12-29">
       <description>
         <ul>
