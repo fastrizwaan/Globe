@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Slider</title>
+<style>body { margin: 20px; font: 20px sans-serif } p { margin: 0; height: 40px } #track { width: 400px; height: 40px; background: #ccc } #fill { width: 0; height: 40px; background: #36c }</style>
+<p>A slider that listens to pointer events</p>
+<div id="track"><div id="fill"></div></div>
+<script>
+const log = text => fetch('/log?' + encodeURIComponent(text));
+let slides = false;
+track.onpointerdown = event => { slides = true; track.setPointerCapture(event.pointerId); };
+track.onpointermove = event => { if (slides) fill.style.width = event.offsetX + 'px'; };
+track.onpointerup = event => { slides = false; log(`slid to ${Math.round(fill.offsetWidth / 10) * 10} buttons ${event.buttons}`); };
+addEventListener('contextmenu', () => log('menu'));
+</script>

@@ -1,0 +1,19 @@
+# A menu of the page takes the release of the right button. The slider has to work nevertheless.
+wait 4
+drag 30 167 120 167
+wait 0.3
+click 60 120 0x111
+wait 1
+shot menu
+key Escape
+wait 0.5
+drag 30 167 320 167
+wait 0.3
+shot slid
+# Closed with a click, and pressed without a move before
+click 60 167 0x111
+wait 1
+click 700 600
+wait 0.5
+drag 30 167 220 167
+wait 0.3

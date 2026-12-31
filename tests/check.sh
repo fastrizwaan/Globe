@@ -5,7 +5,7 @@ here=$(dirname "$(realpath "$0")"); out=$(realpath -m "$1") failed=0
 export GLOBE=$2
 mkdir -p "$out/steps"
 # A software renderer needs more time at the start.
-for name in dialogs input narrow_touch flick_touch flick_scaled_touch flick_pad flick_wheel forget tabs agent_phone shortcuts extension extension_windows; do sed '0,/^wait .*/s//wait 12/' "$here/$name.steps" > "$out/steps/$name.steps"; done
+for name in dialogs input narrow_touch flick_touch flick_scaled_touch flick_pad flick_wheel forget tabs agent_phone shortcuts extension extension_windows slider_chrome; do sed '0,/^wait .*/s//wait 12/' "$here/$name.steps" > "$out/steps/$name.steps"; done
 expect() { # <scenario> <line>...
   name=$1; shift
   for line; do
@@ -29,6 +29,7 @@ try() {
       shortcuts) expect shortcuts 'new-tab = <Control>w <Alt><Super>n' 'the app is still running';;
       extension) expect extension 'page: extension note 1' 'page: extension menu button' 'page: extension menu one' 'page: input typed' 'page: extension allowed history' 'the app is still running';;
       extension_windows) expect extension_windows 'page: activate: m\*\[second\* index\]' 'page: pin: m\*\[index\^ second\*\]' 'page: tear off: m\[index\*\] n\[select\*\] m\*\[second\*\]' 'page: close: m\*\[index\*\]' 'the app is still running';;
+      slider_chrome) expect slider_chrome 'page: slid to 100 buttons 0' 'page: menu' 'page: slid to 300 buttons 0' 'page: slid to 200 buttons 0' 'the app is still running';;
       tabs) expect tabs 'the app exited with 0';;
     esac
   done
@@ -41,7 +42,7 @@ try "$out/steps/tabs.steps" "$out/steps/flick_scaled_touch.steps"
 try "$out/steps/flick_pad.steps" "$out/steps/flick_wheel.steps"
 try "$out/steps/forget.steps" "$out/steps/agent_phone.steps"
 try "$out/steps/shortcuts.steps" "$out/steps/extension.steps"
-try "$out/steps/extension_windows.steps"
+try "$out/steps/extension_windows.steps" "$out/steps/slider_chrome.steps"
 if [ $failed = 1 ]; then
   echo "Once more:$bad"; again=$(printf '%s\n' $bad | sort -u); failed=0
   for name in $again; do try "$out/steps/$name.steps"; done

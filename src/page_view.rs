@@ -628,6 +628,22 @@ impl PageView {
         unsafe { ffi::gb_view_mouse(view, kind, x * scale, y * scale, button, imp.buttons.get(), modifiers(state), clicks) };
     }
 
+    /// A menu that opens on a press gets the release, as does a drag and drop. The page has to hear of it before anything
+    /// else, or it takes the button for held from then on. The state is that of an event from the mouse.
+    fn release_lost_buttons(&self, state: gdk::ModifierType) {
+        let imp = self.imp();
+        // A finger that selects text holds a button that the desktop does not know of.
+        if matches!(*imp.hold.borrow(), Hold::Selects) {
+            return;
+        }
+        for (bit, mask) in [(1, gdk::ModifierType::BUTTON1_MASK), (2, gdk::ModifierType::BUTTON3_MASK), (4, gdk::ModifierType::BUTTON2_MASK)] {
+            if imp.buttons.get() & bit != 0 && !state.contains(mask) {
+                imp.buttons.set(imp.buttons.get() & !bit);
+                self.send_mouse(1, bit, state, 1);
+            }
+        }
+    }
+
     fn send_scroll(&self, dx: f64, dy: f64, precise: bool, phase: i32, state: gdk::ModifierType) {
         let view = self.view();
         if view == 0 {
@@ -863,7 +879,9 @@ impl PageView {
     fn add_input(&self) {
         let motion = gtk::EventControllerMotion::new();
         motion.connect_motion(glib::clone!(#[weak(rename_to = widget)] self, move |controller, x, y| {
-            if widget.imp().pointer.replace((x, y)) != (x, y) {
+            let moved = widget.imp().pointer.replace((x, y)) != (x, y);
+            widget.release_lost_buttons(controller.current_event_state());
+            if moved {
                 widget.send_mouse(2, 0, controller.current_event_state(), 0);
             }
         }));
@@ -896,6 +914,8 @@ impl PageView {
                 imp.hold.take();
                 widget.stop_glide();
                 widget.grab_focus();
+                // The state is that from before this press.
+                widget.release_lost_buttons(event.modifier_state());
                 imp.buttons.set(imp.buttons.get() | bit);
                 let clicks = widget.count_clicks(button);
                 widget.send_mouse(0, bit, event.modifier_state(), clicks);
