@@ -2,6 +2,7 @@
 //! Globe: a GNOME web browser on the Ladybird engine.
 mod address_panels;
 mod app;
+mod bookmarks_bar;
 mod closed;
 mod dialogs;
 mod downloads;
@@ -15,11 +16,15 @@ mod location;
 mod media_controls;
 mod menu;
 mod page_view;
+mod passkeys;
 mod picture;
+mod places;
 mod preferences;
 mod relay;
+mod screenshot;
 mod shortcut_editor;
 mod shortcuts;
+mod side_panel;
 mod site_panel;
 mod start_page;
 mod store;

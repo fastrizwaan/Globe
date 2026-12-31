@@ -1,0 +1,21 @@
+# The sidebar of an extension: opened with its shortcut, typed in, made wider, for another tab, and closed.
+wait 4
+key alt+shift+y
+wait 2.5
+shot opened
+click 1000 142
+wait 0.5
+text bird
+wait 1
+shot typed
+drag 882 400 782 400
+wait 1.5
+shot wider
+key ctrl+t
+wait 1.5
+shot other_tab
+key ctrl+w
+wait 1
+key alt+shift+y
+wait 1.5
+shot closed

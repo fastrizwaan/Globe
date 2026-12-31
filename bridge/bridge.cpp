@@ -986,13 +986,56 @@ public:
     }
 
     // What Globe has no interface for is declined, so that the page is not left waiting.
-    virtual void view_request_passkey_choice(u64, WebView::PasskeyChoiceKind, String, Vector<Utf16String>, IPC::Reply<Optional<u32>> reply) override { reply({}); }
-    virtual void view_request_security_key_prompt(u64, WebView::SecurityKeyPromptKind, String, ByteBuffer, IPC::Reply<> reply) override { reply(); }
-    virtual void view_request_pin(u64, WebView::PinPromptReason, String, IPC::Reply<Optional<String>> reply) override { reply({}); }
-    virtual void extension_history_search(WebView::ExtensionHistorySearch, IPC::Reply<Vector<WebView::ExtensionHistoryPage>> reply) override { reply({}); }
-    virtual void extension_bookmarks_read(IPC::Reply<String> reply) override { reply("[]"_string); }
-    virtual void extension_read_closed_tabs(IPC::Reply<String> reply) override { reply("[]"_string); }
-    virtual void extension_restore_closed_tab(Optional<u64>, IPC::Reply<Optional<String>, u64> reply) override { reply("Not supported"_string, 0); }
+    virtual void view_request_passkey_choice(u64 id, WebView::PasskeyChoiceKind kind, String site, Vector<Utf16String> options, IPC::Reply<Optional<u32>> reply) override
+    {
+        JsonArray list;
+        for (auto const& option : options)
+            list.must_append(String::from_utf8_with_replacement_character(narrow(option)));
+        auto question = Questions<Optional<u32>>::the().add(move(reply), withdraw(GB_EVENT_PASSKEY_DISMISS, id));
+        Event(GB_EVENT_PASSKEY_CHOICE, id).id(question).nums(to_underlying(kind)).s1(site.to_byte_string()).s2(list.serialized().to_byte_string()).send();
+    }
+    virtual void view_request_security_key_prompt(u64 id, WebView::SecurityKeyPromptKind kind, String site, ByteBuffer qr_code, IPC::Reply<> reply) override
+    {
+        auto question = Questions<>::the().add(move(reply), withdraw(GB_EVENT_PASSKEY_DISMISS, id));
+        Event event(GB_EVENT_SECURITY_KEY, id);
+        event.id(question).nums(to_underlying(kind), static_cast<i64>(qr_code.size())).s1(site.to_byte_string());
+        if (!qr_code.is_empty())
+            event.event.data = qr_code.data();
+        event.send();
+    }
+    virtual void view_update_phone_prompt(u64 id, WebView::PhonePromptState state) override { Event(GB_EVENT_PHONE_PROMPT, id).nums(to_underlying(state)).send(); }
+    virtual void view_dismiss_passkey_prompt(u64 id) override { Event(GB_EVENT_PASSKEY_DISMISS, id).send(); }
+    virtual void view_request_pin(u64 id, WebView::PinPromptReason reason, String site, IPC::Reply<Optional<String>> reply) override
+    {
+        auto question = Questions<Optional<String>>::the().add(move(reply), withdraw(GB_EVENT_PASSKEY_DISMISS, id));
+        Event(GB_EVENT_PIN, id).id(question).nums(to_underlying(reason)).s1(site.to_byte_string()).send();
+    }
+    virtual void view_show_passkey_message(u64 id, WebView::PasskeyMessage message, String site) override { Event(GB_EVENT_PASSKEY_MESSAGE, id).nums(to_underlying(message)).s1(site.to_byte_string()).send(); }
+    virtual void view_request_screenshot(u64 id) override { Event(GB_EVENT_SCREENSHOT, id).send(); }
+
+    // ^HubClient: what extensions ask of the interface
+    virtual void extension_idle_time(IPC::Reply<u64> reply) override
+    {
+        Event(GB_EVENT_PLACES).id(Questions<u64>::the().add(move(reply))).nums(GB_PLACES_IDLE_TIME).send();
+    }
+    virtual void extension_history_search(WebView::ExtensionHistorySearch search, IPC::Reply<Vector<WebView::ExtensionHistoryPage>> reply) override
+    {
+        auto question = Questions<Vector<WebView::ExtensionHistoryPage>>::the().add(move(reply));
+        Event(GB_EVENT_PLACES).id(question).nums(GB_PLACES_HISTORY, search.visited_since.milliseconds_since_epoch(), search.visited_until.milliseconds_since_epoch(), search.max_results).s1(search.text.to_byte_string()).send();
+    }
+    virtual void extension_bookmarks_read(IPC::Reply<String> reply) override
+    {
+        Event(GB_EVENT_PLACES).id(Questions<String>::the().add(move(reply))).nums(GB_PLACES_BOOKMARKS).send();
+    }
+    virtual void extension_read_closed_tabs(IPC::Reply<String> reply) override
+    {
+        Event(GB_EVENT_PLACES).id(Questions<String>::the().add(move(reply))).nums(GB_PLACES_CLOSED_TABS).send();
+    }
+    virtual void extension_restore_closed_tab(Optional<u64> tab, IPC::Reply<Optional<String>, u64> reply) override
+    {
+        auto question = Questions<Optional<String>, u64>::the().add(move(reply));
+        Event(GB_EVENT_PLACES).id(question).nums(GB_PLACES_RESTORE_TAB, tab.has_value(), static_cast<i64>(tab.value_or(0))).send();
+    }
     virtual void external_url_resolve_handler(URL::URL url, IPC::Reply<Optional<u64>, String, bool> reply) override
     {
         auto handled = first_is_one_of(url.scheme(), "mailto"sv, "tel"sv, "magnet"sv, "sms"sv, "xmpp"sv);
@@ -1053,13 +1096,11 @@ public:
         HashTable<u64> icons;
         JsonArray list;
         for (auto const& action : actions) {
-            // Globe has no place for the sidebars of extensions.
-            if (action.is_sidebar)
-                continue;
             JsonObject object;
             object.set("id"sv, action.extension_id);
             object.set("name"sv, action.display_name);
             object.set("pinned"sv, action.pinned);
+            object.set("sidebar"sv, action.is_sidebar);
             object.set("pageAction"sv, action.is_page_action);
             object.set("options"sv, action.has_options_page);
             object.set("private"sv, action.runs_in_private_windows);
@@ -1085,11 +1126,9 @@ public:
     virtual void extension_popup_resize(u64 id, Gfx::IntSize size) override { Event(GB_EVENT_POPUP_RESIZE, id).nums(size.width(), size.height()).send(); }
     virtual void extension_popup_show(u64 id) override { Event(GB_EVENT_POPUP_SHOW, id).send(); }
     virtual void extension_popup_close(u64 id) override { Event(GB_EVENT_POPUP_CLOSE, id).send(); }
-    virtual void extension_sidebar_open(u64 id, u64, String) override
-    {
-        async_destroy_view(id);
-        extension_notice("Sidebars Are Not Supported"_string, "This extension wants to open a sidebar, which Globe cannot show yet."_string);
-    }
+    virtual void extension_sidebar_open(u64 id, u64 window, String extension) override { Event(GB_EVENT_SIDEBAR_OPEN).id(id).nums(static_cast<i64>(window)).s1(extension.to_byte_string()).send(); }
+    virtual void extension_sidebar_visibility(u64 id, bool visible) override { Event(GB_EVENT_SIDEBAR_SHOW, id).nums(visible).send(); }
+    virtual void extension_sidebar_close(u64 id) override { Event(GB_EVENT_SIDEBAR_CLOSE, id).send(); }
     virtual void extension_install_prompt(Hub::ExtensionInstallPrompt prompt, IPC::Reply<bool> reply) override
     {
         JsonObject texts;
@@ -1199,6 +1238,7 @@ public:
     {
         Event(GB_EVENT_READ_CLIPBOARD).id(Questions<Web::Clipboard::SystemClipboardItem>::the().add(move(reply))).nums(0, 1).send();
     }
+    virtual void app_display_download_confirmation_dialog(String name, ByteString path) override { Event(GB_EVENT_SAVED).s1(name.to_byte_string()).s2(path).send(); }
     virtual void app_display_error_dialog(String message) override { Event(GB_EVENT_ERROR).s1(message.to_byte_string()).send(); }
     virtual void app_quit_for_signal() override { Event(GB_EVENT_QUIT).send(); }
     virtual void settings_changed(ByteString json, u64 last_change) override
@@ -1599,7 +1639,36 @@ void gb_view_edit(uint64_t id, GbEdit edit)
     case GB_EDIT_INSPECT: return s_hub->async_view_inspect_context_menu_element(id);
     case GB_EDIT_VIEW_SOURCE: return s_hub->async_view_get_source(id);
     case GB_EDIT_SCREENSHOT: return s_hub->async_view_take_and_save_screenshot(id, WebView::ViewImplementation::ScreenshotType::Full);
+    case GB_EDIT_SCREENSHOT_VISIBLE: return s_hub->async_view_take_and_save_screenshot(id, WebView::ViewImplementation::ScreenshotType::Visible);
     }
+}
+void gb_view_take_snapshot(uint64_t id)
+{
+    HUB_OR_RETURN();
+    s_hub->async_view_take_frame_snapshot(id, [id](IPC::ReplyOr<Optional<Gfx::ShareableBitmap>> reply) {
+        Event event(GB_EVENT_SNAPSHOT, id);
+        if (reply.is_error() || !reply.value().has_value() || !reply.value()->is_valid())
+            return event.send();
+        auto const& bitmap = *reply.value()->bitmap();
+        event.nums(bitmap.width(), bitmap.height(), static_cast<i64>(bitmap.pitch()));
+        event.event.data = bitmap.scanline_u8(0);
+        event.send();
+    });
+}
+void gb_view_save_picture(uint64_t id, uint8_t const* pixels, int32_t width, int32_t height, size_t stride)
+{
+    HUB_OR_RETURN();
+    auto bitmap = Gfx::Bitmap::create_shareable(Gfx::BitmapFormat::BGRA8888, Gfx::AlphaType::Unpremultiplied, { width, height });
+    if (bitmap.is_error())
+        return;
+    for (int y = 0; y < height; ++y) {
+        auto* line = bitmap.value()->scanline(y);
+        memcpy(line, pixels + y * stride, width * sizeof(u32));
+        // Pages are opaque, whatever their pixels say.
+        for (int x = 0; x < width; ++x)
+            line[x] |= 0xff000000;
+    }
+    s_hub->async_view_save_screenshot(id, bitmap.value()->to_shareable_bitmap());
 }
 static void follow_from_menu(u64 id, WebView::ContextMenuNavigationTarget target, GbFollow how)
 {
@@ -1848,6 +1917,32 @@ void gb_answer_download_path(uint64_t id, char const* path)
 {
     Questions<Optional<ByteString>>::the().answer(id, path ? Optional<ByteString> { str(path) } : Optional<ByteString> {});
 }
+void gb_answer_passkey_choice(uint64_t id, int64_t index)
+{
+    Questions<Optional<u32>>::the().answer(id, index < 0 ? Optional<u32> {} : Optional<u32> { static_cast<u32>(index) });
+}
+void gb_answer_pin(uint64_t id, char const* pin)
+{
+    Questions<Optional<String>>::the().answer(id, pin ? Optional<String> { utf8(pin) } : Optional<String> {});
+}
+void gb_answer_places(uint64_t id, GbPlaces what, char const* text, uint64_t number)
+{
+    switch (what) {
+    case GB_PLACES_IDLE_TIME: return Questions<u64>::the().answer(id, number);
+    case GB_PLACES_BOOKMARKS:
+    case GB_PLACES_CLOSED_TABS: return Questions<String>::the().answer(id, utf8(text));
+    case GB_PLACES_RESTORE_TAB: return Questions<Optional<String>, u64>::the().answer(id, text ? Optional<String> { utf8(text) } : Optional<String> {}, number);
+    case GB_PLACES_HISTORY: break;
+    }
+    Vector<WebView::ExtensionHistoryPage> pages;
+    if (auto list = JsonValue::from_string(utf8(text)); !list.is_error() && list.value().is_array()) {
+        list.value().as_array().for_each([&](JsonValue const& value) {
+            auto const& page = value.as_object();
+            pages.append(WebView::ExtensionHistoryPage { .url = page.get_string("url"sv).value_or({}), .title = page.get_string("title"sv).map([](auto const& title) { return String { title }; }), .visit_count = page.get_i64("visits"sv).value_or(0), .last_visit_time = UnixDateTime::from_milliseconds_since_epoch(page.get_i64("time"sv).value_or(0)) });
+        });
+    }
+    Questions<Vector<WebView::ExtensionHistoryPage>>::the().answer(id, pages);
+}
 void gb_answer_clipboard_text(uint64_t id, char const* text)
 {
     Questions<Utf16String>::the().answer(id, utf16(text));
@@ -1943,10 +2038,38 @@ void gb_extension_options(uint64_t id, char const* extension)
     HUB_OR_RETURN();
     s_hub->async_open_extension_options_page(id, utf8(extension));
 }
-void gb_extension_click(uint64_t id, char const* extension)
+void gb_extension_click(uint64_t id, char const* extension, bool sidebar)
 {
     HUB_OR_RETURN();
-    s_hub->async_extension_action_clicked(id, utf8(extension), false);
+    s_hub->async_extension_action_clicked(id, utf8(extension), sidebar);
+}
+void gb_sidebar_opened(uint64_t id)
+{
+    HUB_OR_RETURN();
+    s_hub->async_extension_sidebar_opened(id);
+}
+void gb_history_visited(char const* url, char const* title, int64_t visits, int64_t time)
+{
+    HUB_OR_RETURN();
+    s_hub->async_history_page_visited({ .url = utf8(url), .title = *title ? Optional<String> { utf8(title) } : Optional<String> {}, .visit_count = visits, .last_visit_time = UnixDateTime::from_milliseconds_since_epoch(time) });
+}
+void gb_history_removed(bool all, char const* const* urls, size_t count)
+{
+    HUB_OR_RETURN();
+    // The engine takes no more at once.
+    static constexpr size_t most = 100'000;
+    size_t at = 0;
+    do {
+        Vector<String> part;
+        for (; !all && at < count && part.size() < most; ++at)
+            part.append(utf8(urls[at]));
+        s_hub->async_history_pages_removed(all, part);
+    } while (!all && at < count);
+}
+void gb_closed_tabs_changed(void)
+{
+    HUB_OR_RETURN();
+    s_hub->async_closed_tabs_changed();
 }
 void gb_extension_shortcut(uint64_t id, char const* shortcut)
 {

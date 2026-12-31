@@ -1,0 +1,8 @@
+# In a narrow window, the sidebar of an extension is in the place of the page, which comes back.
+wait 4
+key alt+shift+y
+wait 2.5
+shot opened
+key alt+shift+y
+wait 1.5
+shot closed

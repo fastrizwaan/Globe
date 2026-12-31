@@ -2,15 +2,15 @@ wait 3
 key ctrl+comma
 wait 0.8
 move 600 600
-scroll 3
+scroll 8
 wait 0.8
-click 600 753
+click 600 419
 wait 0.5
 key Down
 key Return
 wait 0.7
 sh python3 -c "import json;print(json.load(open('$OUT/data/engine/config/Settings.json'))['dnsSettings'])"
-click 600 753
+click 600 419
 wait 0.5
 key End
 key Return
@@ -37,9 +37,9 @@ sh grep -h 'Setting DNS' $OUT/app.log | sed 's/.*Setting/Setting/' | uniq
 key ctrl+comma
 wait 0.8
 move 600 600
-scroll 3
+scroll 8
 wait 0.8
-click 828 698
+click 828 364
 wait 0.7
 shot off
 key Escape

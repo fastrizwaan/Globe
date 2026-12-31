@@ -1,0 +1,17 @@
+<!doctype html><meta charset=utf-8><title>Passkeys</title>
+<style>body { margin: 0; font: 16px sans-serif } button, input { display: block; box-sizing: border-box; width: 300px; height: 50px; margin: 0 }</style>
+<button id=create>create</button><button id=sign>sign in</button><button id=key>security key</button><button id=share>share the screen</button><input autocomplete="username webauthn" placeholder="user"><button id=leave>reload in 6 seconds</button><button id=other>a tab for 8 seconds</button><pre></pre>
+<script>
+const log = text => { document.querySelector('pre').textContent += text + '\n'; fetch('/log?' + encodeURIComponent(text)); };
+const bytes = () => crypto.getRandomValues(new Uint8Array(32));
+const run = (id, start) => document.getElementById(id).onclick = () => start().then(result => log(id + ' done ' + (result.id === localStorage.id)), error => log(id + ' ' + error.name));
+const create = selection => navigator.credentials.create({ publicKey: { challenge: bytes(), rp: { name: 'Test' }, user: { id: bytes(), name: 'bird@example.com', displayName: 'A Bird' }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }], authenticatorSelection: selection } });
+run('create', async () => { const made = await create({ residentKey: 'required', userVerification: 'required' }); localStorage.id = made.id; return made; });
+let offer; // The engine refuses a request while the tab has another, also for a moment after that one has ended.
+run('sign', async () => { offer?.abort(); await new Promise(done => setTimeout(done, 200)); return navigator.credentials.get({ publicKey: { challenge: bytes(), userVerification: 'required' } }); });
+run('key', () => create({ authenticatorAttachment: 'cross-platform' }));
+document.querySelector('input').addEventListener('focus', () => navigator.credentials.get({ mediation: 'conditional', signal: (offer = new AbortController()).signal, publicKey: { challenge: bytes() } }).then(result => log('field done ' + (result.id === localStorage.id)), error => log('field ' + error.name)), { once: true }); // It gets the focus back after each dialog.
+document.getElementById('leave').onclick = () => setTimeout(() => location.reload(), 6000);
+document.getElementById('other').onclick = () => { const other = open('passkeys.html'); setTimeout(() => { other.close(); log('closed'); }, 8000); };
+run('share', async () => { const stream = await navigator.mediaDevices.getDisplayMedia(); return { id: 'shared ' + stream.getVideoTracks().length }; });
+</script>

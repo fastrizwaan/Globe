@@ -26,7 +26,11 @@ fn show_rows(stack: &gtk::Stack, rows: usize, searching: bool) {
 fn row(page: &Page) -> adw::ActionRow {
     let address = engine::url_for_display(&page.url);
     let title = if page.title.is_empty() { &address } else { &page.title };
-    adw::ActionRow::builder().use_markup(false).title(title).subtitle(&address).title_lines(1).subtitle_lines(1).activatable(true).build()
+    // While a row is made, it would read its title as markup first.
+    let row = adw::ActionRow::builder().use_markup(false).title_lines(1).subtitle_lines(1).activatable(true).build();
+    row.set_title(title);
+    row.set_subtitle(&address);
+    row
 }
 
 fn flat_button(icon: &str, tooltip: &str) -> gtk::Button {

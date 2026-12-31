@@ -18,6 +18,8 @@ finish-args:
   # The graphics card and gamepads. This is --device=dri --device=input, but Flatpak before 1.16 stops at the latter.
   - --metadata=Context=devices=dri;input;
   - --filesystem=xdg-download:create
+  # The keyring, in which the engine keeps passkeys.
+  - --talk-name=org.freedesktop.secrets
 
 build-options:
   append-path: /usr/lib/sdk/llvm22/bin:/usr/lib/sdk/rust-stable/bin

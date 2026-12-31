@@ -528,7 +528,7 @@ fn height(width: i32) -> i32 {
     width * 5 / 8
 }
 
-fn title(page: &Page) -> String {
+pub fn title(page: &Page) -> String {
     [&page.title, &store::host(&page.url), &page.url].into_iter().find(|text| !text.is_empty()).cloned().unwrap_or_default()
 }
 
@@ -571,6 +571,21 @@ pub fn ways_to_open(widget: &gtk::Widget, url: &str) -> Vec<menu::Item> {
     items
 }
 
+/// The menu of a bookmark.
+pub fn bookmark_items(widget: &gtk::Widget, page: &Page) -> Vec<Vec<menu::Item>> {
+    let (weak, edited) = (widget.downgrade(), page.clone());
+    let (url, copied, from) = (page.url.clone(), page.url.clone(), widget.downgrade());
+    vec![ways_to_open(widget, &page.url), vec![
+        ("_Edit…", Box::new(move || if let Some(window) = weak.upgrade().and_then(|widget| Window::of(&widget)) { library::edit_bookmark(&window, edited.clone(), false) })),
+        ("_Copy Address", Box::new(move || if let Some(widget) = from.upgrade() { menu::copy(&widget, &copied) })),
+    ], vec![
+        ("_Remove", Box::new(move || {
+            store::set_bookmark(&url, None);
+            library::bookmarks_changed();
+        })),
+    ]]
+}
+
 fn bookmark_tile(page: &Page, width: i32, height: i32) -> (gtk::Overlay, adw::Bin) {
     let picture = adw::Bin::builder().child(&icon(&page.url, 32)).width_request(width).height_request(height).vexpand(true).overflow(gtk::Overflow::Hidden).css_classes(["picture"]).build();
     let name = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(6).css_classes(["name"]).build();
@@ -579,19 +594,7 @@ fn bookmark_tile(page: &Page, width: i32, height: i32) -> (gtk::Overlay, adw::Bi
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content.append(&picture);
     content.append(&name);
-    let (whole, button) = tile(page, &content, |widget, page| {
-        let (weak, edited) = (widget.downgrade(), page.clone());
-        let (url, copied, from) = (page.url.clone(), page.url.clone(), widget.downgrade());
-        vec![ways_to_open(widget, &page.url), vec![
-            ("_Edit…", Box::new(move || if let Some(window) = weak.upgrade().and_then(|widget| Window::of(&widget)) { library::edit_bookmark(&window, edited.clone(), false) })),
-            ("_Copy Address", Box::new(move || if let Some(widget) = from.upgrade() { menu::copy(&widget, &copied) })),
-        ], vec![
-            ("_Remove", Box::new(move || {
-                store::set_bookmark(&url, None);
-                library::bookmarks_changed();
-            })),
-        ]]
-    });
+    let (whole, button) = tile(page, &content, bookmark_items);
     button.add_css_class("bookmark");
 
     // It goes to where it is dropped.

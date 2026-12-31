@@ -1,0 +1,25 @@
+# Pictures of a part of a page, of what is seen, and of all of it, and one that is given up.
+wait 4
+key ctrl+shift+s
+wait 1.5
+shot asks
+drag 100 200 400 350
+wait 2
+shot part
+key ctrl+shift+s
+wait 1.5
+key Escape
+wait 1
+text x
+wait 0.5
+shot given_up
+key ctrl+shift+s
+wait 1.5
+click 579 118
+wait 2
+key ctrl+shift+s
+wait 1.5
+click 705 118
+wait 3
+shot done
+sh for file in "$OUT"/downloads/*.png; do head -c 24 "$file" | tail -c 8 | od -An -tu1; done # their sizes

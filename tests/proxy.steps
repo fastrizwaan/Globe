@@ -4,9 +4,9 @@ wait 0.8
 move 600 600
 scroll 8
 wait 1
-click 828 571
+click 828 626
 wait 0.6
-click 560 627
+click 560 682
 text ftp://nope
 key Return
 wait 0.6
@@ -31,7 +31,7 @@ wait 0.8
 move 600 600
 scroll 8
 wait 1
-click 828 571
+click 828 626
 wait 0.8
 shot off
 sh grep -c '"use-proxy": false' $OUT/data/settings.json

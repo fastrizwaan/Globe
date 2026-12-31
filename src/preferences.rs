@@ -228,6 +228,15 @@ fn style_row() -> adw::ComboRow {
     row
 }
 
+fn bookmarks_bar_row() -> adw::SwitchRow {
+    let row = adw::SwitchRow::builder().title("Bookmarks Bar").subtitle("Below the address, unless the window is narrow").active(store::flag("bookmarks-bar", false)).build();
+    row.connect_active_notify(|row| {
+        store::set("bookmarks-bar", row.is_active());
+        app::windows().iter().for_each(Window::lay_out);
+    });
+    row
+}
+
 fn firefox_theme_row() -> adw::ActionRow {
     let row = adw::ActionRow::builder().title("Firefox Theme").use_markup(false).subtitle_lines(2).build();
     let remove = gtk::Button::builder().icon_name("user-trash-symbolic").tooltip_text("Remove").valign(gtk::Align::Center).css_classes(["flat"]).build();
@@ -269,6 +278,7 @@ fn appearance_group() -> adw::PreferencesGroup {
     });
     group.add(&darken);
     group.add(&firefox_theme_row());
+    group.add(&bookmarks_bar_row());
     group
 }
 

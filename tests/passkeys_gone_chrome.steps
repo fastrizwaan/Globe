@@ -1,0 +1,48 @@
+# The prompts for passkeys go when the page asks for something else, loads again, or closes.
+wait 4
+click 150 115
+wait 2
+key Return
+wait 1.5
+text 123456
+key Tab
+key Tab
+text 123456
+key Return
+wait 2
+click 150 315
+wait 1.5
+shot offer
+click 150 165
+wait 1.5
+shot instead
+key Return
+wait 1.5
+text 123456
+key Return
+wait 2
+shot signed
+click 150 365
+click 150 165
+wait 1.5
+key Return
+wait 1.5
+shot pin
+wait 5
+shot reloaded
+click 150 365
+click 150 215
+wait 2
+shot code
+wait 5.5
+shot reloaded_code
+click 150 415
+wait 2.5
+click 150 215
+wait 1.5
+shot other
+wait 6
+shot closed
+click 150 165
+wait 1.5
+shot works

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A tab: its page, and what is shown over or instead of the page.
-use crate::{app, dialogs, engine::{self, Event, Kind}, ffi, page_view::{PageView, Swipe}, preferences, start_page, store};
+use crate::{app, dialogs, engine::{self, Event, Kind}, ffi, page_view::{PageView, Swipe}, passkeys, preferences, screenshot, start_page, store};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::{cell::{Cell, RefCell}, rc::Rc};
@@ -12,7 +12,7 @@ pub struct Inner {
     pub root: gtk::Overlay,
     pub page: PageView,
     pub private: bool,
-    /// It is the popup of an extension, and in no window's row of tabs.
+    /// It is the popup or the sidebar of an extension, and in no window's row of tabs.
     pub is_popup: bool,
     pub url: RefCell<String>,
     pub title: RefCell<String>,
@@ -26,6 +26,7 @@ pub struct Inner {
     /// The dialog that the page waits for, which the page can take back.
     pub dialog: RefCell<Option<adw::AlertDialog>>,
     pub popover: RefCell<Option<gtk::Popover>>,
+    pub passkey: RefCell<Option<passkeys::Step>>,
     /// The link to the selected text, and the item of the menu for it, which can come in any order.
     pub highlight: RefCell<Option<String>>,
     /// The misspelled word that the next menu is for, and guesses for it in lines.
@@ -73,13 +74,17 @@ impl PartialEq for Tab {
 
 impl Tab {
     pub fn new(private: bool) -> Self {
-        Self::make(private, false)
+        Self::make(private, false, false)
     }
     /// The page of a popup of an extension, which is as large as the page asks for.
     pub fn new_popup(private: bool) -> Self {
-        Self::make(private, true)
+        Self::make(private, true, true)
     }
-    fn make(private: bool, is_popup: bool) -> Self {
+    /// The page of the sidebar of an extension, which fills that.
+    pub fn new_panel(private: bool) -> Self {
+        Self::make(private, true, false)
+    }
+    fn make(private: bool, is_popup: bool, shrinks: bool) -> Self {
         let page = PageView::default();
         let crash = adw::StatusPage::builder().icon_name("computer-fail-symbolic").title("This Page Stopped Working").build();
         let reload = gtk::Button::builder().label("_Reload").use_underline(true).halign(gtk::Align::Center)
@@ -92,7 +97,7 @@ impl Tab {
         crash.set_focusable(true);
         crash.add_css_class("background");
         crash.set_visible(false);
-        let stack = gtk::Stack::builder().hhomogeneous(!is_popup).vhomogeneous(!is_popup).build();
+        let stack = gtk::Stack::builder().hhomogeneous(!shrinks).vhomogeneous(!shrinks).build();
         stack.add_named(&start, Some("start"));
         stack.add_named(&page, Some("page"));
 
@@ -102,7 +107,7 @@ impl Tab {
         let sign = gtk::Image::builder().valign(gtk::Align::Center).visible(false).can_target(false).css_classes(["swipe-sign", "osd"]).build();
         sign.set_direction(gtk::TextDirection::Ltr);
         let root = gtk::Overlay::builder().child(&stack).build();
-        if is_popup {
+        if shrinks {
             root.set_halign(gtk::Align::Center);
         }
         root.add_overlay(&link);
@@ -113,7 +118,7 @@ impl Tab {
         let tab = Tab(Rc::new(Inner {
             root, page, private, is_popup, stack, crash, link,
             url: Default::default(), title: Default::default(), flags: Default::default(), zoom: Cell::new(1.0),
-            icon: Default::default(), icon_is_old: Default::default(), last_shown: Cell::new(glib::real_time() / 1_000_000), dialog: Default::default(), popover: Default::default(), highlight: Default::default(), highlight_action: Default::default(), spelling: Default::default(), pickers: Default::default(),
+            icon: Default::default(), icon_is_old: Default::default(), last_shown: Cell::new(glib::real_time() / 1_000_000), dialog: Default::default(), popover: Default::default(), passkey: Default::default(), highlight: Default::default(), highlight_action: Default::default(), spelling: Default::default(), pickers: Default::default(),
             closed: Default::default(), close_requested: Default::default(), waiting: Default::default(), bookmark: Default::default(), bookmarked_page: Default::default(), picture_due: Default::default(), failed: Default::default(),
         }));
         tab.page.connect_swipe(move |swipe| show_swipe(&sign, swipe));
@@ -368,6 +373,9 @@ impl Tab {
             Kind::CloseSelect => self.close_popover(),
             Kind::Alert | Kind::Confirm | Kind::Prompt | Kind::BeforeUnload | Kind::ExternalUrl | Kind::Permission
             | Kind::PasteConfirm | Kind::Auth => dialogs::ask(self, event),
+            Kind::PasskeyChoice | Kind::SecurityKey | Kind::PhonePrompt | Kind::Pin | Kind::PasskeyDismiss | Kind::PasskeyMessage => passkeys::handle(self, event),
+            Kind::Screenshot => screenshot::start(self),
+            Kind::Snapshot => screenshot::choose(self, event),
             Kind::FilePicker => dialogs::pick_files(self, event),
             Kind::ColorPicker => dialogs::pick_color(self, event),
             Kind::DatePicker => dialogs::pick_date(self, event),

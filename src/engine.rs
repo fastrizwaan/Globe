@@ -38,6 +38,7 @@ kinds! {
     ExtensionNotice ChooseExtension WindowRequest NothingToScroll
     MediaArt Media Awake DropUnused Highlight
     PictureOpen PictureHide PictureSize PictureClose PictureControl PicturePress PointerLock Spelling
+    SidebarOpen SidebarShow SidebarClose Places PasskeyChoice SecurityKey PhonePrompt Pin PasskeyDismiss PasskeyMessage Screenshot Snapshot Saved
 }
 
 pub const LOADING: i64 = 1;
@@ -117,7 +118,8 @@ extern "C" fn on_event(raw: *const GbEvent) {
     let raw = unsafe { &*raw };
     let kind = Kind::from_raw(raw.kind);
     let size = match kind {
-        Kind::Favicon | Kind::ExtensionIcon | Kind::MediaArt => (raw.b * raw.c).max(0) as usize,
+        Kind::Favicon | Kind::ExtensionIcon | Kind::MediaArt | Kind::Snapshot => (raw.b * raw.c).max(0) as usize,
+        Kind::SecurityKey => raw.b.max(0) as usize,
         Kind::SetClipboardItem => raw.a.max(0) as usize,
         _ => 0,
     };
@@ -357,6 +359,11 @@ pub fn answer_auth(id: u64, credentials: Option<(&str, &str)>) {
     let user = credentials.map(|(user, _)| c(user));
     let password = c(credentials.map_or("", |(_, password)| password));
     unsafe { ffi::gb_answer_auth(id, user.as_ref().map_or(ptr::null(), |t| t.as_ptr()), password.as_ptr()) };
+}
+
+pub fn answer_pin(id: u64, pin: Option<&str>) {
+    let pin = pin.map(c);
+    unsafe { ffi::gb_answer_pin(id, pin.as_ref().map_or(ptr::null(), |pin| pin.as_ptr())) };
 }
 
 pub fn answer_files(id: u64, paths: &[String]) {

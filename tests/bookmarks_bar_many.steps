@@ -1,0 +1,10 @@
+# The bookmarks that the bar has no room for are in a list at its end.
+wait 4
+shot bar
+click 1172 57
+wait 1
+shot rest
+key Escape
+key ctrl+shift+n
+wait 2.5
+shot incognito

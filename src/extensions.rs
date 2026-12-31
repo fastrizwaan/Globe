@@ -2,13 +2,13 @@
 //! Extensions. The engine installs and runs them, and Globe has their buttons, menus and popups, and asks the user.
 //!
 //! All texts of an extension are its own words, so none is ever read as markup.
-use crate::{app, engine::{self, Event}, ffi, tab::Tab, window::Window};
+use crate::{app, engine::{self, Event}, ffi, side_panel, tab::Tab, window::Window};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use serde_json::Value;
 use std::{cell::{Cell, RefCell}, collections::{BTreeSet, HashMap}, rc::Rc, time::Duration};
 
-const ICON: &str = "application-x-addon-symbolic";
+pub const ICON: &str = "application-x-addon-symbolic";
 /// How long a popup takes no input after it appears, as a click may be meant for what was there before.
 const POPUP_INPUT_WAIT: Duration = Duration::from_millis(400);
 
@@ -19,6 +19,8 @@ struct Action {
     /// It only shows for the pages that it is for.
     is_page_action: bool,
     has_options: bool,
+    /// It opens the sidebar of the extension, which can have a button of the other kind as well.
+    is_sidebar: bool,
     runs_in_private: bool,
     state: State,
     /// What it shows for some pages instead, by their view.
@@ -85,14 +87,17 @@ pub fn changed(event: Event) {
     };
     let actions = list.as_array().into_iter().flatten().map(|action| Action {
         id: text(&action["id"]), name: text(&action["name"]), pinned: action["pinned"] == true, is_page_action: action["pageAction"] == true,
-        has_options: action["options"] == true, runs_in_private: action["private"] == true, state: state(&action["state"]),
+        has_options: action["options"] == true, is_sidebar: action["sidebar"] == true, runs_in_private: action["private"] == true, state: state(&action["state"]),
         tabs: action["tabs"].as_object().into_iter().flatten().filter_map(|(view, value)| Some((view.parse().ok()?, state(value)))).collect(),
     }).collect();
     ACTIONS.set(Rc::new(actions));
     // The bridge sends an icon again that was out of use.
     ICONS.with_borrow_mut(|icons| icons.retain(|id, _| used.contains(id)));
     REPORTED.set(event.s1.unwrap_or_default());
-    app::windows().iter().for_each(|window| window.extensions.update(window));
+    for window in app::windows() {
+        window.extensions.update(&window);
+        side_panel::update(&window);
+    }
 }
 
 /// A style for a badge with these colors, as 0xAARRGGBB.
@@ -177,8 +182,18 @@ fn shown_in(window: &Window) -> Vec<(usize, State)> {
     }).collect()
 }
 
+/// The button of an extension, or else what opens its sidebar.
 fn with_action<R>(id: &str, run: impl FnOnce(&Action) -> R) -> Option<R> {
-    ACTIONS.with_borrow(Rc::clone).iter().find(|action| action.id == id).map(run)
+    ACTIONS.with_borrow(Rc::clone).iter().filter(|action| action.id == id).min_by_key(|action| action.is_sidebar).map(run)
+}
+
+/// The name and the icon of the sidebar of an extension.
+pub fn sidebar_face(window: &Window, id: &str) -> (String, Option<gdk::Texture>) {
+    let view = window.current().map_or(0, |tab| tab.view());
+    ACTIONS.with_borrow(Rc::clone).iter().filter(|action| action.id == id).max_by_key(|action| action.is_sidebar).map(|action| {
+        let state = action.tabs.get(&view).unwrap_or(&action.state);
+        (if state.title.is_empty() { action.name.clone() } else { state.title.clone() }, state.icon.clone())
+    }).unwrap_or_default()
 }
 
 /// The view of the page that is shown where the widget is.
@@ -186,10 +201,10 @@ fn view_at(widget: &impl IsA<gtk::Widget>) -> u64 {
     Window::of(widget).and_then(|window| window.current()).map_or(0, |tab| tab.view())
 }
 
-fn click(widget: &impl IsA<gtk::Widget>, id: &str) {
+fn click(widget: &impl IsA<gtk::Widget>, id: &str, sidebar: bool) {
     let view = view_at(widget);
     if view != 0 {
-        unsafe { ffi::gb_extension_click(view, engine::c(id).as_ptr()) };
+        unsafe { ffi::gb_extension_click(view, engine::c(id).as_ptr(), sidebar) };
     }
 }
 
@@ -214,7 +229,7 @@ impl Toolbar {
         }
         let actions = ACTIONS.with_borrow(Rc::clone);
         self.lists.iter().for_each(|list| list.set_visible(!shown.is_empty()));
-        let pinned: Vec<_> = shown.iter().map(|(index, state)| (&actions[*index], state)).filter(|(action, _)| action.pinned).collect();
+        let pinned: Vec<_> = shown.iter().map(|(index, state)| (&actions[*index], state)).filter(|(action, _)| action.pinned && !action.is_sidebar).collect();
         let mut buttons = self.pinned.borrow_mut();
         if !buttons.iter().map(|button| &button.0).eq(pinned.iter().map(|(action, _)| &action.id)) {
             for (_, button, _) in buttons.drain(..) {
@@ -225,7 +240,7 @@ impl Toolbar {
                 let face = Face::new();
                 let button = gtk::Button::builder().child(&face.root).css_classes(["image-button", "extension"]).build();
                 let id = action.id.clone();
-                button.connect_clicked(move |button| click(button, &id));
+                button.connect_clicked(move |button| click(button, &id, false));
                 let menu = gtk::GestureClick::builder().button(3).build();
                 let id = action.id.clone();
                 menu.connect_pressed(move |gesture, _, _, _| if let Some(button) = gesture.widget() {
@@ -271,21 +286,23 @@ fn list_popover(button: &gtk::MenuButton) -> gtk::Popover {
         let action = &actions[index];
         let face = Face::new();
         face.show(&state);
-        let name = gtk::Label::builder().label(&action.name).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(32).build();
+        let name = gtk::Label::builder().label(if action.is_sidebar { format!("{} Sidebar", action.name) } else { action.name.clone() }).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(32).build();
         let content = gtk::Box::builder().spacing(12).build();
         content.append(&face.root);
         content.append(&name);
         let open = gtk::Button::builder().child(&content).css_classes(["flat"]).sensitive(state.enabled).tooltip_text(&state.title).hexpand(true).build();
-        let id = action.id.clone();
+        let (id, sidebar) = (action.id.clone(), action.is_sidebar);
         open.connect_clicked(glib::clone!(#[weak] popover, #[weak] button, move |_| {
             popover.popdown();
-            click(&button, &id);
+            click(&button, &id, sidebar);
         }));
         let more = gtk::MenuButton::builder().icon_name("view-more-symbolic").tooltip_text("More").css_classes(["flat"]).build();
         let id = action.id.clone();
         more.set_create_popup_func(move |more| more.set_popover(Some(&action_menu(more, &id))));
         let row = gtk::Box::builder().spacing(3).build();
         row.append(&open);
+        // The menu is the one of the button, unless there is none.
+        more.set_visible(!sidebar || !actions.iter().any(|other| other.id == action.id && !other.is_sidebar));
         row.append(&more);
         rows.append(&row);
     }
@@ -321,13 +338,15 @@ fn action_menu(widget: &impl IsA<gtk::Widget>, id: &str) -> gtk::PopoverMenu {
         actions.add_action(&action);
         own.append(Some(label), Some(&format!("extension.{name}")));
     };
-    let (options, pinned) = with_action(id, |action| (action.has_options, action.pinned)).unwrap_or_default();
+    let (options, pinned, sidebar) = with_action(id, |action| (action.has_options, action.pinned, action.is_sidebar)).unwrap_or_default();
     let c_id = engine::c(id);
     if options {
         let id = c_id.clone();
         add("options", "_Options", view != 0, Box::new(move || unsafe { ffi::gb_extension_options(view, id.as_ptr()) }));
     }
-    add("pin", if pinned { "_Unpin From Toolbar" } else { "_Pin to Toolbar" }, true, Box::new(move || unsafe { ffi::gb_extension_pin(c_id.as_ptr(), !pinned) }));
+    if !sidebar {
+        add("pin", if pinned { "_Unpin From Toolbar" } else { "_Pin to Toolbar" }, true, Box::new(move || unsafe { ffi::gb_extension_pin(c_id.as_ptr(), !pinned) }));
+    }
     own.append(Some("_Manage Extensions"), Some("win.extensions"));
     menu.append_section(None, &own);
     let popover = gtk::PopoverMenu::from_model(Some(&menu));

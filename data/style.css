@@ -409,3 +409,18 @@ popover.extension-list label.heading { padding: 6px 12px; }
 popover.extension-list button { font-weight: normal; }
 popover.extension-popup > contents { padding: 0; }
 popover.extension-popup label.caption-heading { padding: 6px 12px; }
+
+.bookmarks-bar { padding: 2px 6px 4px 6px; font-size: smaller; }
+.bookmarks-bar button { min-height: 26px; padding: 0 8px; font-weight: normal; }
+.bookmarks-bar label.dim-label { padding: 0 6px; }
+popover.bookmarks-list > contents { padding: 6px; }
+popover.bookmarks-list button { font-weight: normal; }
+popover.bookmarks-list expander-widget > box > title { min-height: 34px; padding: 0 9px; }
+window.themed.strip:not(.incognito):not(.narrow) toolbarview.browser > .top-bar .bookmarks-bar { color: var(--icon-color, currentColor); }
+.side-panel { background-color: var(--window-bg-color); }
+.side-panel-header { min-height: 36px; padding: 0 4px 0 12px; }
+.side-panel-header button { min-width: 28px; min-height: 28px; padding: 0; }
+.side-panel-handle { min-width: 5px; background: none; border-left: 1px solid var(--border-color); }
+.side-panel-handle:dir(rtl) { border-left: none; border-right: 1px solid var(--border-color); }
+.passkey-offer { margin: 12px; padding: 12px; min-width: 280px; background-color: var(--popover-bg-color); color: var(--popover-fg-color); }
+.screenshot-bar { border-radius: 12px; padding: 6px; }
