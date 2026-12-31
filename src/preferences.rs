@@ -65,6 +65,7 @@ pub fn send_version(loading: Option<&str>) -> bool {
 
 pub fn send_to_engine() {
     send_version(None);
+    unsafe { ffi::gb_set_spelling(store::flag("spell-check", true)) };
     // This used to darken websites under a light theme too. Whoever had it on keeps dark websites.
     if !store::flag("darken-prepared", false) {
         if engine::settings()["content"]["enableForceDark"] == true {
@@ -525,6 +526,7 @@ pub fn show(window: &Window) {
     pages.add(&block_ads_row());
     pages.add(&switch("Smooth Touch Scrolling", "On a touchscreen, pages glide on after a flick", "touch-momentum", true));
     pages.add(&switch("Faster Mouse Wheel", "Quick turns of the wheel scroll further", "wheel-speedup", true));
+    pages.add(&switch("Check Spelling", "Of what you type in pages, with the dictionaries for the languages of your desktop", "spell-check", true));
     pages.add(&switch("Swipe to Go Back or Forward", "With two fingers on a touchpad, where a page does not scroll sideways", "swipe-navigation", true));
     pages.add(&switch("Ask Sites Not to Sell Your Data", "Sends the Global Privacy Control signal", "privacy-control", true));
     pages.add(&switch("Inspect Element", "Show it in the menu of pages, for web developers", "developer-tools", false));

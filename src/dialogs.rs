@@ -331,6 +331,19 @@ pub fn context_menu(tab: &Tab, event: Event) {
         }
         menu.append_section(None, &section);
     };
+    if let Some((word, guesses)) = tab.spelling.take() {
+        let correct = |what: i32, text: &str| -> Box<dyn Fn()> {
+            let text = engine::c(text);
+            Box::new(move || unsafe { ffi::gb_view_correct(view, what, text.as_ptr()) })
+        };
+        let labels: Vec<_> = guesses.lines().enumerate().map(|(index, guess)| (format!("guess-{index}"), guess.replace('_', "__"), guess)).collect();
+        if labels.is_empty() {
+            section(vec![("no-guess", "No Suggestions", false, Box::new(|| {}))]);
+        } else {
+            section(labels.iter().map(|(name, label, guess)| (name.as_str(), label.as_str(), true, correct(0, guess))).collect());
+        }
+        section(vec![("ignore-word", "I_gnore Word", true, correct(1, &word)), ("learn-word", "Add to _Dictionary", true, correct(2, &word))]);
+    }
     let edit = |edit: i32| -> Box<dyn Fn()> { Box::new(move || unsafe { ffi::gb_view_edit(view, edit) }) };
     let follow = |place: i32| -> Box<dyn Fn()> { Box::new(move || unsafe { ffi::gb_view_open_menu_link(view, place) }) };
     let copy = |text: &str| -> Box<dyn Fn()> {

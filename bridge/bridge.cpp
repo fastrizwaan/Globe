@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "bridge.h"
 #include "event_loop.h"
+#include "spelling.h"
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
 #include <HubClientDefaults.h>
@@ -196,6 +197,8 @@ Hub::UIInfo ui_info()
     info.interface_color_scheme = s_dark ? Web::CSS::PreferredColorScheme::Dark : Web::CSS::PreferredColorScheme::Light;
     info.supports_selection_clipboard = true;
     info.supports_picture_in_picture = true;
+    info.has_spell_checker = Spelling::the().is_available();
+    info.spell_checker_learns_for_every_tag = true;
     info.has_location_source = Core::GeolocationProvider::is_available();
     info.supports_private_browsing_windows = true;
     info.supports_client_side_window_decorations = true;
@@ -673,6 +676,12 @@ public:
         auto* view = find(id);
         if (!view)
             return;
+        if (request.misspelled_word.has_value()) {
+            StringBuilder guesses;
+            for (auto const& guess : request.spelling_guesses)
+                guesses.appendff("{}\n", guess);
+            Event(GB_EVENT_SPELLING, id).s1(narrow(*request.misspelled_word)).s2(guesses.to_byte_string()).send();
+        }
         Event event(GB_EVENT_CONTEXT_MENU, id);
         i64 flags = 0;
         flags |= request.is_editable ? GB_MENU_EDITABLE : 0;
@@ -738,6 +747,15 @@ public:
             view->has_pointer = locked;
         Event(GB_EVENT_POINTER_LOCK, id).nums(locked).send();
     }
+
+    // ^HubClient: spelling
+    virtual void spell_checker_check(u64 request, i64 document, Utf16String text) override { async_spell_checker_checked(request, Spelling::the().check(document, text)); }
+    virtual void spell_checker_guesses(u64 request, i64, Utf16String word) override { async_spell_checker_guessed(request, Spelling::the().guesses(word)); }
+    virtual void spell_checker_ignore(i64 document, Utf16String word) override { Spelling::the().ignore(document, word); }
+    virtual void spell_checker_learn(i64, Utf16String word) override { Spelling::the().learn(word); }
+    virtual void spell_checker_close_document(i64 document) override { Spelling::the().forget(document); }
+    virtual void spell_checker_suggest(u64 request, i64, Utf16String, u32) override { async_spell_checker_suggested(request, {}); }
+    virtual void spell_checker_find_text_replacement(u64 request, i64, Utf16String) override { async_spell_checker_found_text_replacement(request, {}); }
 
     // ^HubClient: Picture in Picture
     virtual void pip_open(u64 id, u64 owner, Gfx::IntSize video) override { Event(GB_EVENT_PICTURE_OPEN, owner).id(id).nums(video.width(), video.height()).send(); }
@@ -1607,6 +1625,18 @@ uint64_t gb_view_drag(uint64_t id, int32_t type, double x, double y, uint32_t mo
     s_hub->async_view_enqueue_drag_event(id, input, move(event));
     return input;
 }
+void gb_view_correct(uint64_t id, int32_t what, char const* text)
+{
+    HUB_OR_RETURN();
+    auto word = Utf16String::from_utf8(StringView { text, strlen(text) });
+    if (what == 0)
+        s_hub->async_view_replace_context_menu_misspelling(id, word);
+    else if (what == 1)
+        s_hub->async_view_ignore_misspelling(id, word);
+    else
+        s_hub->async_view_learn_misspelling(id, word);
+}
+void gb_set_spelling(bool on) { Spelling::the().enabled = on; }
 void gb_media_action(int32_t action, double value)
 {
     HUB_OR_RETURN();

@@ -37,7 +37,7 @@ kinds! {
     ExtensionIcon Extensions ExtensionShortcuts PopupOpen PopupResize PopupShow PopupClose ExtensionPrompt ExtensionPromptClose
     ExtensionNotice ChooseExtension WindowRequest NothingToScroll
     MediaArt Media Awake DropUnused Highlight
-    PictureOpen PictureHide PictureSize PictureClose PictureControl PicturePress PointerLock
+    PictureOpen PictureHide PictureSize PictureClose PictureControl PicturePress PointerLock Spelling
 }
 
 pub const LOADING: i64 = 1;

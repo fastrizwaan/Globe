@@ -87,6 +87,7 @@ typedef enum {
     GB_EVENT_PICTURE_CONTROL,  /* a 1 back to the page of the video, 0 close */
     GB_EVENT_PICTURE_PRESS,    /* a whether the page keeps the press that it got last to itself */
     GB_EVENT_POINTER_LOCK,     /* a whether the page has the mouse for itself */
+    GB_EVENT_SPELLING,         /* the next context menu is for a misspelled word: s1 the word, s2 guesses in lines */
 } GbEventKind;
 
 enum { GB_STATE_LOADING = 1, GB_STATE_BACK = 2, GB_STATE_FORWARD = 4, GB_STATE_CRASHED = 8, GB_STATE_AUDIO = 16, GB_STATE_MUTED = 32 };
@@ -237,6 +238,9 @@ typedef void (*GbPointerMoved)(double dx, double dy);
 typedef void (*GbPointerChanged)(void);
 bool gb_pointer_hold(void* surface, void* device, GbPointerChanged held, GbPointerMoved, GbPointerChanged freed);
 void gb_pointer_let_go(void);
+/* For the misspelled word of the last context menu: 0 puts this text in its place, 1 ignores this word, 2 learns it. */
+void gb_view_correct(uint64_t view, int32_t what, const char* text);
+void gb_set_spelling(bool on);
 /* What to do with the media that plays, by the number of the action in MediaSessionAction. The value is in seconds. */
 void gb_media_action(int32_t action, double value);
 void gb_view_find(uint64_t view, const char* text, bool match_case);

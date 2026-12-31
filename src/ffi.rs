@@ -131,6 +131,8 @@ unsafe extern "C" {
     pub fn gb_view_exit_pointer_lock(view: u64);
     pub fn gb_pointer_hold(surface: *mut std::ffi::c_void, device: *mut std::ffi::c_void, held: extern "C" fn(), moved: extern "C" fn(f64, f64), freed: extern "C" fn()) -> bool;
     pub fn gb_pointer_let_go();
+    pub fn gb_view_correct(view: u64, what: i32, text: S);
+    pub fn gb_set_spelling(on: bool);
     pub fn gb_media_action(action: i32, value: f64);
     pub fn gb_view_download(view: u64, url: S);
     pub fn gb_view_find(view: u64, text: S, match_case: bool);
