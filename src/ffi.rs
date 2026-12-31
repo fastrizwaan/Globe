@@ -124,6 +124,7 @@ unsafe extern "C" {
     pub fn gb_view_menu_media_speed(view: u64, speed: f64);
     pub fn gb_view_drag(view: u64, kind: i32, x: f64, y: f64, modifiers: u32, paths: S) -> u64;
     pub fn gb_picture_adopt(view: u64, private: bool, scale: f64);
+    pub fn gb_picture_refuse(view: u64);
     pub fn gb_picture_resized(view: u64, width: i32, height: i32);
     pub fn gb_picture_closed(view: u64, goes_on: bool);
     pub fn gb_view_mouse_by(view: u64, x: f64, y: f64, dx: f64, dy: f64, buttons: u32, modifiers: u32);

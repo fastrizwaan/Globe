@@ -131,7 +131,7 @@ pub fn reshape(event: Event) {
 
 pub fn close(event: Event) {
     let picture = PICTURES.with_borrow_mut(|pictures| pictures.iter().position(|picture| picture.view == event.view).map(|index| pictures.remove(index)));
-    let Some(picture) = picture else { return crate::engine::destroy_view(event.view) };
+    let Some(picture) = picture else { return unsafe { ffi::gb_picture_refuse(event.view) } };
     picture.tab.close_popover();
     // This may have been called by something in it.
     glib::idle_add_local_once(move || {

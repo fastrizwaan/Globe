@@ -789,7 +789,7 @@ public:
             art.send();
         }
         auto plays = state->playback_state == Web::Bindings::MediaSessionPlaybackState::Playing;
-        i64 length = -1, position = 0, actions = 0;
+        i64 length = -1, position = -1, actions = 0;
         double rate = 1;
         auto microseconds = [](double seconds) { return static_cast<i64>(clamp(seconds, 0.0, 1e9) * 1e6); };
         if (state->position.has_value()) {
@@ -1895,6 +1895,11 @@ void gb_picture_adopt(uint64_t id, bool is_private, double scale)
     // The page may be slower than the window as that gets another size.
     s_hub->async_view_set_scales_frames_to_fit(id, true);
     s_hub->async_view_enable_picture_in_picture_controls(id);
+}
+void gb_picture_refuse(uint64_t id)
+{
+    HUB_OR_RETURN();
+    s_hub->async_destroy_view(id);
 }
 void gb_picture_resized(uint64_t id, int32_t width, int32_t height)
 {

@@ -75,7 +75,7 @@ typedef enum {
     GB_EVENT_WINDOW_REQUEST,   /* id, s1 JSON: what an extension wants done with tabs and windows */
     GB_EVENT_NOTHING_TO_SCROLL, /* a -1 or 1: fingers on a touchpad go left or right, which nothing in the page wants */
     GB_EVENT_MEDIA_ART,        /* data/a/b/c: as for GB_EVENT_FAVICON, or none. For the next GB_EVENT_MEDIA */
-    GB_EVENT_MEDIA,            /* what plays: id 0 if nothing does, a plays, b length or -1, c position (in microseconds), d a bit for each action,
+    GB_EVENT_MEDIA,            /* what plays: id 0 if nothing does, a plays, b length or -1, c position or -1 (in microseconds), d a bit for each action,
                                   x speed, s1 title, s2 artist, s3 album */
     GB_EVENT_AWAKE,            /* a whether the page wants the screen to stay on */
     GB_EVENT_DROP_UNUSED,      /* id of the drop, of which the page made no use */
@@ -225,6 +225,8 @@ void gb_view_download(uint64_t view, const char* url);
 /* Files that are dragged over the page: 0 they come, with their paths in lines, 1 they move, 2 they leave, 3 they are dropped. Returns the ID of the event. */
 uint64_t gb_view_drag(uint64_t view, int32_t type, double x, double y, uint32_t modifiers, const char* paths);
 void gb_picture_adopt(uint64_t view, bool is_private, double scale);
+/* For a view that no window was made for. */
+void gb_picture_refuse(uint64_t view);
 void gb_picture_resized(uint64_t view, int32_t width, int32_t height);
 /* The user closed the window. The video can go on in its page. */
 void gb_picture_closed(uint64_t view, bool goes_on);

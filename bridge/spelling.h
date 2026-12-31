@@ -82,7 +82,7 @@ public:
     {
         Vector<Utf16String> guesses;
         load();
-        auto text = MUST(word.utf16_view().to_utf8()).to_byte_string();
+        auto text = plain(word);
         for (auto& language : m_languages) {
             size_t count = 0;
             auto** list = language.dictionary ? m_suggest(language.dictionary, text.characters(), text.length(), &count) : nullptr;
@@ -97,17 +97,20 @@ public:
         return guesses;
     }
 
-    void ignore(i64 document, Utf16String const& word) { m_ignored.ensure(document).set(MUST(word.utf16_view().to_utf8()).to_byte_string()); }
+    void ignore(i64 document, Utf16String const& word) { m_ignored.ensure(document).set(plain(word)); }
     void forget(i64 document) { m_ignored.remove(document); }
     void learn(Utf16String const& word)
     {
         load();
-        auto text = MUST(word.utf16_view().to_utf8()).to_byte_string();
+        auto text = plain(word);
         if (is_available() && m_languages[0].dictionary)
             m_add(m_languages[0].dictionary, text.characters(), text.length());
     }
 
 private:
+    // Dictionaries only know the straight apostrophe.
+    static ByteString plain(Utf16String const& word) { return MUST(word.utf16_view().to_utf8()).to_byte_string().replace("’"sv, "'"sv, ReplaceMode::All); }
+
     struct Language {
         ByteString name;
         void* dictionary { nullptr };
@@ -146,7 +149,8 @@ private:
             if (add(language))
                 found.set(base);
         }
-        if (m_languages.is_empty())
+        // Without a dictionary for the language of the user, every word would be wrong in one of another.
+        if (auto const* first = g_get_language_names()[0]; m_languages.is_empty() && (!strcmp(first, "C") || !strncmp(first, "C.", 2) || !strcmp(first, "POSIX")))
             add("en_US");
     }
 

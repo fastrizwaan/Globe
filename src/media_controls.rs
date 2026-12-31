@@ -102,17 +102,21 @@ pub fn update(event: Event) {
     if event.id == 0 {
         return stop();
     }
+    // The engine does not always know the position, such as just after a pause. It is where it was then, in the same media.
+    let known = PLAYER_STATE.with_borrow(|player| player.media.as_ref().filter(|media| media.title == event.text()).map(|media| (media.position(), media.length)));
+    let (position, length) = if event.c >= 0 { (event.c, event.b) } else { known.map_or((0, -1), |(position, length)| (position, length.unwrap_or(-1))) };
     let media = Media {
         title: event.s1.unwrap_or_default(), artist: event.s2.unwrap_or_default(), album: event.s3.unwrap_or_default(),
-        plays: event.a != 0, length: (event.b >= 0).then_some(event.b), position: event.c, at: Instant::now(), rate: event.x, actions: event.d,
+        plays: event.a != 0, length: (length >= 0).then_some(length), position, at: Instant::now(),
+        // The engine says 0 for what is paused, which desktops may not be told.
+        rate: if event.x > 0.0 { event.x } else { 1.0 }, actions: event.d,
     };
-    let position = media.position;
     // The position goes on by itself, and is only told if it jumped.
     let jumped = PLAYER_STATE.with_borrow_mut(|player| player.media.replace(media).is_none_or(|before| (before.position() - position).abs() > 1_000_000));
     start();
     let Some(connection) = PLAYER_STATE.with_borrow(|player| player.connection.clone()) else { return };
     let changed = glib::VariantDict::new(None);
-    for name in ["PlaybackStatus", "Metadata", "Rate", "CanGoNext", "CanGoPrevious", "CanPlay", "CanPause", "CanSeek"] {
+    for name in ["PlaybackStatus", "Metadata", "Rate", "MinimumRate", "MaximumRate", "CanGoNext", "CanGoPrevious", "CanPlay", "CanPause", "CanSeek"] {
         changed.insert_value(name, &property(name));
     }
     let _ = connection.emit_signal(None, PATH, "org.freedesktop.DBus.Properties", "PropertiesChanged", Some(&(PLAYER, changed, Vec::<String>::new()).to_variant()));
@@ -205,7 +209,9 @@ fn property(name: &str) -> glib::Variant {
             "CanQuit" | "HasTrackList" => false.to_variant(),
             "PlaybackStatus" => player.media.as_ref().map_or("Stopped", |media| if media.plays { "Playing" } else { "Paused" }).to_variant(),
             "Rate" => player.media.as_ref().map_or(1.0, |media| media.rate).to_variant(),
-            "MinimumRate" | "MaximumRate" | "Volume" => 1.0f64.to_variant(),
+            "MinimumRate" => player.media.as_ref().map_or(1.0, |media| media.rate.min(1.0)).to_variant(),
+            "MaximumRate" => player.media.as_ref().map_or(1.0, |media| media.rate.max(1.0)).to_variant(),
+            "Volume" => 1.0f64.to_variant(),
             "Position" => player.media.as_ref().map_or(0, Media::position).to_variant(),
             "CanGoNext" => can(NEXT).to_variant(),
             "CanGoPrevious" => can(PREVIOUS).to_variant(),

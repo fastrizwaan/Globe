@@ -9,7 +9,7 @@ sh cat $OUT/fake.log
 click 500 307
 wait 1.5
 sh sh tests/mpris.sh
-sh sh tests/mpris.sh PlayPause
+sh (timeout 3 gdbus monitor --session -d $(sh tests/mpris.sh name) > $OUT/signals.log 2>&1 &); sleep 0.6; sh tests/mpris.sh PlayPause; sleep 0.5; cat $OUT/signals.log
 wait 0.5
 sh sh tests/mpris.sh Next
 wait 0.3
