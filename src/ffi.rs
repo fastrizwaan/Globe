@@ -67,7 +67,6 @@ unsafe extern "C" {
     pub fn gb_window_request_done(request: u64, error: S, window: u64);
     pub fn gb_set_shortcuts(shortcuts: S);
     pub fn gb_install_extension(path: S);
-    pub fn gb_answer_extension(prompt: u64, installs: bool, accepted: bool);
     pub fn gb_extension_pin(extension: S, pinned: bool);
     pub fn gb_extension_options(view: u64, extension: S);
     pub fn gb_extension_click(view: u64, extension: S);
@@ -118,8 +117,8 @@ unsafe extern "C" {
     pub fn gb_view_request_close(view: u64);
     pub fn gb_active_view_changed(view: u64);
     pub fn gb_view_edit(view: u64, edit: c_int);
-    pub fn gb_view_open_menu_link(view: u64, place: i32);
-    pub fn gb_view_open_menu_media(view: u64, place: i32);
+    pub fn gb_view_follow_menu_link(view: u64, how: c_int);
+    pub fn gb_view_follow_menu_media(view: u64, how: c_int);
     pub fn gb_view_menu_media(view: u64, what: c_int);
     pub fn gb_view_menu_media_speed(view: u64, speed: f64);
     pub fn gb_view_drag(view: u64, kind: i32, x: f64, y: f64, modifiers: u32, paths: S) -> u64;
@@ -135,7 +134,6 @@ unsafe extern "C" {
     pub fn gb_view_correct(view: u64, what: i32, text: S);
     pub fn gb_set_spelling(on: bool);
     pub fn gb_media_action(action: i32, value: f64);
-    pub fn gb_view_download(view: u64, url: S);
     pub fn gb_view_find(view: u64, text: S, match_case: bool);
     pub fn gb_view_find_step(view: u64, direction: i32);
     pub fn gb_view_find_end(view: u64);
@@ -147,15 +145,13 @@ unsafe extern "C" {
     pub fn gb_view_ime_commit(view: u64, text: S);
     pub fn gb_view_ime_preedit(view: u64, text: S);
 
-    pub fn gb_answer_alert(view: u64);
-    pub fn gb_answer_confirm(view: u64, accepted: bool);
-    pub fn gb_answer_prompt(view: u64, text: S);
-    pub fn gb_answer_yes_no(view: u64, id: u64, yes: bool);
-    pub fn gb_answer_permission(view: u64, id: u64, outcome: i32);
-    pub fn gb_answer_auth(view: u64, id: u64, user: S, password: S);
-    pub fn gb_answer_files(view: u64, id: u64, paths: *const S, count: usize);
+    pub fn gb_answer_alert(id: u64);
+    pub fn gb_answer_prompt(id: u64, text: S);
+    pub fn gb_answer_yes_no(id: u64, yes: bool);
+    pub fn gb_answer_permission(id: u64, outcome: i32);
+    pub fn gb_answer_auth(id: u64, user: S, password: S);
+    pub fn gb_answer_files(id: u64, paths: *const S, count: usize);
     pub fn gb_answer_color(view: u64, id: u64, picked: bool, argb: u32);
-    pub fn gb_answer_date(view: u64, id: u64, value: S);
     pub fn gb_answer_select(view: u64, id: u64, item: i64);
     pub fn gb_answer_download_path(id: u64, path: S);
     pub fn gb_answer_clipboard_text(id: u64, text: S);

@@ -1,0 +1,14 @@
+<!doctype html><meta charset=utf-8><title>Answers</title>
+<style>body { margin: 0; font: 16px sans-serif } input, button, a, img { display: block; box-sizing: border-box; width: 300px; height: 40px; margin: 0 }</style>
+<input list=fruits><datalist id=fruits><option>apple<option>apricot<option>avocado<option>banana</datalist>
+<button id=read>read what was copied</button>
+<button id=leave>ask, and leave soon</button>
+<a href="/log?followed">a link</a>
+<img src="icon.png">
+<script>
+const log = text => fetch('/log?' + encodeURIComponent(text));
+document.querySelector('input').oninput = event => log('fruit ' + event.target.value);
+read.onclick = () => navigator.clipboard.readText().then(text => log('read ' + text), error => log('read nothing: ' + error.name));
+// The question is of no use once the page is gone.
+leave.onclick = () => { Notification.requestPermission(); setTimeout(() => location = 'second.html', 3000); };
+</script>

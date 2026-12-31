@@ -347,26 +347,22 @@ pub fn find(view: u64, text: &str, match_case: bool) {
     unsafe { ffi::gb_view_find(view, c(text).as_ptr(), match_case) };
 }
 
-pub fn answer_prompt(view: u64, text: Option<&str>) {
+/// Also for a date or a time.
+pub fn answer_prompt(id: u64, text: Option<&str>) {
     let text = text.map(c);
-    unsafe { ffi::gb_answer_prompt(view, text.as_ref().map_or(ptr::null(), |t| t.as_ptr())) };
+    unsafe { ffi::gb_answer_prompt(id, text.as_ref().map_or(ptr::null(), |t| t.as_ptr())) };
 }
 
-pub fn answer_date(view: u64, id: u64, text: Option<&str>) {
-    let text = text.map(c);
-    unsafe { ffi::gb_answer_date(view, id, text.as_ref().map_or(ptr::null(), |t| t.as_ptr())) };
-}
-
-pub fn answer_auth(view: u64, id: u64, credentials: Option<(&str, &str)>) {
+pub fn answer_auth(id: u64, credentials: Option<(&str, &str)>) {
     let user = credentials.map(|(user, _)| c(user));
     let password = c(credentials.map_or("", |(_, password)| password));
-    unsafe { ffi::gb_answer_auth(view, id, user.as_ref().map_or(ptr::null(), |t| t.as_ptr()), password.as_ptr()) };
+    unsafe { ffi::gb_answer_auth(id, user.as_ref().map_or(ptr::null(), |t| t.as_ptr()), password.as_ptr()) };
 }
 
-pub fn answer_files(view: u64, id: u64, paths: &[String]) {
+pub fn answer_files(id: u64, paths: &[String]) {
     let owned: Vec<_> = paths.iter().map(|path| c(path)).collect();
     let raw: Vec<_> = owned.iter().map(|path| path.as_ptr()).collect();
-    unsafe { ffi::gb_answer_files(view, id, raw.as_ptr(), raw.len()) };
+    unsafe { ffi::gb_answer_files(id, raw.as_ptr(), raw.len()) };
 }
 
 pub fn answer_download_path(id: u64, path: Option<&Path>) {

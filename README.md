@@ -198,7 +198,7 @@ This needs flatpak, flatpak-builder, Python and git. The compilers come from the
 The flatpak is described in `packaging/flatpak/io.github.fastrizwaan.Globe.yml`, which `flatpak-builder` can also be used
 with directly, once `scripts/setup-engine.sh` has run.
 
-Without `--get-engine`, it uses the `org.ladybird.Ladybird` 2026.52.1 that you have installed.
+Without `--get-engine`, it uses the `org.ladybird.Ladybird` 2026.53.1 that you have installed.
 
 For work on the code, `scripts/sdk.sh 'cargo build'` makes `target/debug/globe`. It runs directly on a system with
 GTK 4.18 and libadwaita 1.8 or newer.
@@ -215,7 +215,7 @@ process that talks to the hub. Globe takes the place of that interface:
     src/ (Rust, GTK) -> bridge/ (C++, a small C interface) -> ladybird-hub and the rest of the engine
 
 The engine is not compiled here. It is taken as it is from the Ladybird flatpak, and the bridge is compiled against the
-matching source. That makes Globe quick to build, but ties it to **Ladybird 2026.52.1**. A newer engine needs a new
+matching source. That makes Globe quick to build, but ties it to **Ladybird 2026.53.1**. A newer engine needs a new
 version and commit in `scripts/setup-engine.sh`, and a bridge that fits its messages.
 
 ### New versions of Ladybird
@@ -223,8 +223,8 @@ version and commit in `scripts/setup-engine.sh`, and a bridge that fits its mess
 GitHub looks for one every day (`.github/workflows/engine-update.yml`), builds Globe with it, and tests the result with
 mouse, keyboard and finger (`tests/check.sh`).
 
-- **A bugfix release**, such as 2026.52.1 after 2026.52.0, is published by itself, as the next bugfix version of Globe.
-- **A bigger release**, such as 2026.53.0, waits for a person. A pull request has the packages to try, and says how to
+- **A bugfix release**, such as 2026.1.1 after 2026.1.0, is published by itself, as the next bugfix version of Globe.
+- **A bigger release**, such as 2026.2.0, waits for a person. A pull request has the packages to try, and says how to
   publish them. If *Settings → Actions → General* does not allow GitHub Actions to create pull requests, it is an issue.
 - A bugfix release waits as well if `main` has changes that are not published yet, or if the messages between the engine
   and Globe changed, as `bridge/` may have to follow.

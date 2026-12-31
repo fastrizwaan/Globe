@@ -1,0 +1,51 @@
+# What the page asks for gets an answer, and a question goes when nobody waits for the answer any more.
+wait 4
+shot start
+click 60 107
+wait 0.8
+shot fruits
+key Down
+key Return
+wait 0.5
+shot chosen
+key Escape
+# The page is left while its question is open.
+click 60 187
+wait 1
+shot asked
+wait 4
+shot left
+key alt+Left
+wait 2
+click 60 227 0x111
+wait 0.8
+shot link_menu
+click 130 249
+wait 1.5
+shot link_opened
+click 60 227 0x111
+wait 0.8
+click 120 390
+wait 1.5
+shot save
+key Return
+wait 1.5
+sh ls $OUT/downloads
+click 60 267 0x111
+wait 0.8
+click 116 320
+wait 1.5
+shot image
+key alt+Left
+wait 1.5
+# What was copied elsewhere is only for a page that may have it.
+key ctrl+l
+key ctrl+c
+key Escape
+wait 0.3
+click 60 147
+wait 1
+shot paste
+key Return
+wait 0.6
+shot end

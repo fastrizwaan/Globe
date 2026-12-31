@@ -41,17 +41,17 @@ fn dialog(heading: &str, body: &str, cancel: Option<&str>, accept: &str) -> adw:
 }
 
 pub fn ask(tab: &Tab, event: Event) {
-    let (view, id, text) = (event.view, event.id, event.text().to_owned());
+    let (id, text) = (event.id, event.text().to_owned());
     let site = origin(tab);
     match event.kind {
-        Kind::Alert => present(tab, &dialog(&site, &text, None, "_OK"), move |_| unsafe { ffi::gb_answer_alert(view) }),
-        Kind::Confirm => present(tab, &dialog(&site, &text, Some("_Cancel"), "_OK"), move |response| unsafe { ffi::gb_answer_confirm(view, response == "ok") }),
+        Kind::Alert => present(tab, &dialog(&site, &text, None, "_OK"), move |_| unsafe { ffi::gb_answer_alert(id) }),
+        Kind::Confirm => present(tab, &dialog(&site, &text, Some("_Cancel"), "_OK"), move |response| unsafe { ffi::gb_answer_yes_no(id, response == "ok") }),
         Kind::Prompt => {
             let dialog = dialog(&site, &text, Some("_Cancel"), "_OK");
             let entry = gtk::Entry::builder().text(event.s2.as_deref().unwrap_or("")).activates_default(true).build();
             dialog.set_extra_child(Some(&entry));
             dialog.set_focus(Some(&entry));
-            present(tab, &dialog, move |response| engine::answer_prompt(view, (response == "ok").then(|| entry.text()).as_deref()));
+            present(tab, &dialog, move |response| engine::answer_prompt(id, (response == "ok").then(|| entry.text()).as_deref()));
         }
         Kind::BeforeUnload => {
             let dialog = dialog("Leave Page?", "Changes that you made may not be saved.", Some("_Stay"), "_Leave");
@@ -63,16 +63,16 @@ pub fn ask(tab: &Tab, event: Event) {
                     asked.close_requested.set(None);
                     app::closing_was_declined();
                 }
-                unsafe { ffi::gb_answer_yes_no(view, id, response == "ok") };
+                unsafe { ffi::gb_answer_yes_no(id, response == "ok") };
             });
         }
         Kind::ExternalUrl => {
             let body = format!("{site} wants to open {text} in {}.", event.s2.as_deref().unwrap_or("another app"));
-            present(tab, &dialog("Open Another App?", &body, Some("_Cancel"), "_Open"), move |response| unsafe { ffi::gb_answer_yes_no(view, id, response == "ok") });
+            present(tab, &dialog("Open Another App?", &body, Some("_Cancel"), "_Open"), move |response| unsafe { ffi::gb_answer_yes_no(id, response == "ok") });
         }
         Kind::PasteConfirm => {
             let body = format!("{site} wants to read what you copied.");
-            present(tab, &dialog("Allow Pasting?", &body, Some("_Deny"), "_Paste"), move |response| unsafe { ffi::gb_answer_yes_no(view, id, response == "ok") });
+            present(tab, &dialog("Allow Pasting?", &body, Some("_Deny"), "_Paste"), move |response| unsafe { ffi::gb_answer_yes_no(id, response == "ok") });
         }
         Kind::Permission => {
             let what = ["use your camera", "know your location", "use your microphone", "show notifications"].get(event.a as usize).copied().unwrap_or("do this");
@@ -81,7 +81,7 @@ pub fn ask(tab: &Tab, event: Event) {
             dialog.set_close_response("dismiss");
             present(tab, &dialog, move |response| {
                 let outcome = match response { "always" => 0, "once" => 1, "block" => 2, _ => 3 };
-                unsafe { ffi::gb_answer_permission(view, id, outcome) };
+                unsafe { ffi::gb_answer_permission(id, outcome) };
             });
         }
         Kind::Auth => {
@@ -95,7 +95,7 @@ pub fn ask(tab: &Tab, event: Event) {
             dialog.set_focus(Some(&user));
             present(tab, &dialog, move |response| {
                 let (user, password) = (user.text(), password.text());
-                engine::answer_auth(view, id, (response == "ok").then_some((&*user, &*password)));
+                engine::answer_auth(id, (response == "ok").then_some((&*user, &*password)));
             });
         }
         _ => {}
@@ -114,7 +114,7 @@ fn withdrawable(tab: &Tab, kind: usize) -> gio::Cancellable {
 }
 
 pub fn pick_files(tab: &Tab, event: Event) {
-    let (view, id) = (event.view, event.id);
+    let id = event.id;
     let filter = gtk::FileFilter::new();
     let mut wanted = false;
     for line in event.text().lines() {
@@ -138,10 +138,10 @@ pub fn pick_files(tab: &Tab, event: Event) {
     if event.a != 0 {
         picker.open_multiple(window_of(tab).as_ref(), Some(&withdrawable(tab, 0)), move |result| {
             let files = result.map(|files| files.iter::<gio::File>().flatten().collect()).unwrap_or_default();
-            engine::answer_files(view, id, &paths(files));
+            engine::answer_files(id, &paths(files));
         });
     } else {
-        picker.open(window_of(tab).as_ref(), Some(&withdrawable(tab, 0)), move |result| engine::answer_files(view, id, &paths(result.into_iter().collect())));
+        picker.open(window_of(tab).as_ref(), Some(&withdrawable(tab, 0)), move |result| engine::answer_files(id, &paths(result.into_iter().collect())));
     }
 }
 
@@ -158,7 +158,7 @@ pub fn pick_color(tab: &Tab, event: Event) {
 }
 
 pub fn pick_date(tab: &Tab, event: Event) {
-    let (view, id) = (event.view, event.id);
+    let id = event.id;
     let kind = event.text().to_owned();
     let value = event.s2.clone().unwrap_or_default();
     let dialog = dialog("Choose a Date", "", Some("_Cancel"), "_Choose");
@@ -170,7 +170,7 @@ pub fn pick_date(tab: &Tab, event: Event) {
         dialog.set_heading(Some(match kind.as_str() { "time" => "Choose a Time", "month" => "Choose a Month", _ => "Choose a Week" }));
         dialog.set_extra_child(Some(&entry));
         dialog.set_focus(Some(&entry));
-        present(tab, &dialog, move |response| engine::answer_date(view, id, (response == "ok").then(|| entry.text()).as_deref()));
+        present(tab, &dialog, move |response| engine::answer_prompt(id, (response == "ok").then(|| entry.text()).as_deref()));
         return;
     }
     let calendar = gtk::Calendar::new();
@@ -194,7 +194,7 @@ pub fn pick_date(tab: &Tab, event: Event) {
         if let Some(time) = &time {
             text += &format!("T{}", time.text());
         }
-        engine::answer_date(view, id, (response == "ok").then_some(&*text));
+        engine::answer_prompt(id, (response == "ok").then_some(&*text));
     });
 }
 
@@ -345,16 +345,17 @@ pub fn context_menu(tab: &Tab, event: Event) {
         section(vec![("ignore-word", "I_gnore Word", true, correct(1, &word)), ("learn-word", "Add to _Dictionary", true, correct(2, &word))]);
     }
     let edit = |edit: i32| -> Box<dyn Fn()> { Box::new(move || unsafe { ffi::gb_view_edit(view, edit) }) };
-    let follow = |place: i32| -> Box<dyn Fn()> { Box::new(move || unsafe { ffi::gb_view_open_menu_link(view, place) }) };
+    let follow = |how: i32| -> Box<dyn Fn()> { Box::new(move || unsafe { ffi::gb_view_follow_menu_link(view, how) }) };
+    let show = |how: i32| -> Box<dyn Fn()> { Box::new(move || unsafe { ffi::gb_view_follow_menu_media(view, how) }) };
     let copy = |text: &str| -> Box<dyn Fn()> {
         let (text, page) = (text.to_owned(), tab.page.clone());
         Box::new(move || page.clipboard().set_text(&text))
     };
-    let save = |url: &str| -> Box<dyn Fn()> {
+    let save = |url: &str, save: Box<dyn Fn()>| -> Box<dyn Fn()> {
         let url = url.to_owned();
         Box::new(move || {
             app::ask_for_next_download(&url);
-            unsafe { ffi::gb_view_download(view, engine::c(&url).as_ptr()) };
+            save();
         })
     };
     let open = |url: &str| -> Box<dyn Fn()> {
@@ -369,11 +370,11 @@ pub fn context_menu(tab: &Tab, event: Event) {
     if flags & engine::MENU_LINK != 0 {
         let link = event.text();
         section(vec![
-            ("link-tab", "Open Link in New _Tab", true, follow(0)),
-            ("link-window", "Open Link in New _Window", true, follow(1)),
-            ("link-private", "Open Link in _Incognito Window", true, follow(2)),
+            ("link-tab", "Open Link in New _Tab", true, follow(1)),
+            ("link-window", "Open Link in New _Window", true, follow(2)),
+            ("link-private", "Open Link in _Incognito Window", true, follow(3)),
         ]);
-        section(vec![("copy-link", "_Copy Link", true, copy(link)), ("save-link", "_Save Link As…", true, save(link))]);
+        section(vec![("copy-link", "_Copy Link", true, copy(link)), ("save-link", "_Save Link As…", true, save(link, follow(4)))]);
     }
     if flags & engine::MENU_MEDIA != 0 {
         let has = |flag: i64| flags & flag != 0;
@@ -408,19 +409,18 @@ pub fn context_menu(tab: &Tab, event: Event) {
             } else {
                 ("Open Audio in New _Tab", "_Open Audio", "_Save Audio As…", "Copy Audio _Address")
             };
-            let show = |place: i32| -> Box<dyn Fn()> { Box::new(move || unsafe { ffi::gb_view_open_menu_media(view, place) }) };
             section(vec![
-                ("open-media", open_label, true, show(0)),
-                ("open-media-here", here_label, true, show(-1)),
-                ("save-media", save_label, is_file(source), save(source)),
+                ("open-media", open_label, true, show(1)),
+                ("open-media-here", here_label, true, show(0)),
+                ("save-media", save_label, is_file(source), save(source, show(4))),
                 ("copy-address", copy_label, true, copy(source)),
             ]);
         }
     } else if let Some(source) = event.s2.as_deref() {
         section(vec![
             ("open-image", "Open _Image in New Tab", true, open(source)),
-            ("open-image-here", "Open Ima_ge", true, Box::new(move || unsafe { ffi::gb_view_open_menu_media(view, -1) })),
-            ("save-image", "Save I_mage As…", true, save(source)),
+            ("open-image-here", "Open Ima_ge", true, show(0)),
+            ("save-image", "Save I_mage As…", true, save(source, show(4))),
             ("copy-image", "Cop_y Image", flags & engine::MENU_IMAGE_COPY != 0, edit(7)),
             ("copy-address", "Copy Image _Address", true, copy(source)),
         ]);

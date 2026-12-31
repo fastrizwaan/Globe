@@ -4,10 +4,10 @@
 # usage: setup-engine.sh [--get-engine]   With the option, it downloads the right version of that flatpak if it is missing.
 set -e
 cd "$(dirname "$(realpath "$0")")/.."
-version=2026.52.1
+version=2026.53.1
 # Of this version in Ladybird's flatpak repository.
-commit_x86_64=6c1817b4f2f03de6013a81d6314e40a8aa72ff8781b63734d1fb9a94a4ff9173
-commit_aarch64=c51be94468be05a12845cb288a5867e18948ba5f5ed3faea065b28c2ccfe5d66
+commit_x86_64=bbdd2b5fab37fbf5e66ffda05fd137f03f570cd73aa85e45caec350440c63b27
+commit_aarch64=16a31d4cf27f8a532c044ac16a29023c92d92ed94f1114d6206ffb1e7de47624
 case $(uname -m) in
   x86_64) commit=$commit_x86_64;;
   aarch64) commit=$commit_aarch64;;

@@ -173,7 +173,6 @@ void gb_window_request_done(uint64_t request, const char* error, uint64_t window
 /* The shortcuts that extensions cannot have, one in each line. */
 void gb_set_shortcuts(const char* shortcuts);
 void gb_install_extension(const char* path);
-void gb_answer_extension(uint64_t prompt, bool installs, bool accepted);
 void gb_extension_pin(const char* extension, bool pinned);
 void gb_extension_options(uint64_t view, const char* extension);
 void gb_extension_click(uint64_t view, const char* extension);
@@ -190,7 +189,6 @@ void gb_popup_dismissed(uint64_t view); /* the view still has to be destroyed */
 void gb_reset_private_session(void);
 void gb_view_refresh(uint64_t view); /* reports the state of an adopted view */
 void gb_view_load(uint64_t view, const char* url);
-void gb_view_load_html(uint64_t view, const char* html);
 void gb_view_reload(uint64_t view, bool bypass_cache);
 void gb_view_stop(uint64_t view);
 void gb_view_go(uint64_t view, int32_t delta);
@@ -213,15 +211,15 @@ void gb_active_view_changed(uint64_t view);
 typedef enum { GB_EDIT_UNDO, GB_EDIT_REDO, GB_EDIT_CUT, GB_EDIT_COPY, GB_EDIT_PASTE, GB_EDIT_PASTE_PLAIN, GB_EDIT_SELECT_ALL,
     GB_EDIT_COPY_IMAGE, GB_EDIT_INSPECT, GB_EDIT_VIEW_SOURCE, GB_EDIT_SCREENSHOT } GbEdit;
 void gb_view_edit(uint64_t view, GbEdit);
-/* Follows the link of the last context menu: 0 in a new tab, 1 in a new window, 2 in a private window. */
-void gb_view_open_menu_link(uint64_t view, int32_t where);
-/* The same for its image, video or audio, and -1 for the tab itself. */
-void gb_view_open_menu_media(uint64_t view, int32_t where);
+typedef enum { GB_FOLLOW_HERE, GB_FOLLOW_NEW_TAB, GB_FOLLOW_NEW_WINDOW, GB_FOLLOW_PRIVATE_WINDOW, GB_FOLLOW_SAVE } GbFollow;
+/* Follows the link of the last context menu, or saves what it leads to. A menu is good for one of these. */
+void gb_view_follow_menu_link(uint64_t view, GbFollow);
+/* The same for its image, video or audio. */
+void gb_view_follow_menu_media(uint64_t view, GbFollow);
 typedef enum { GB_MEDIA_PLAY, GB_MEDIA_MUTE, GB_MEDIA_CONTROLS, GB_MEDIA_LOOP, GB_MEDIA_FULLSCREEN, GB_MEDIA_PICTURE } GbMedia;
 /* Turns something of the media of the last context menu on or off. */
 void gb_view_menu_media(uint64_t view, GbMedia);
 void gb_view_menu_media_speed(uint64_t view, double speed);
-void gb_view_download(uint64_t view, const char* url);
 /* Files that are dragged over the page: 0 they come, with their paths in lines, 1 they move, 2 they leave, 3 they are dropped. Returns the ID of the event. */
 uint64_t gb_view_drag(uint64_t view, int32_t type, double x, double y, uint32_t modifiers, const char* paths);
 void gb_picture_adopt(uint64_t view, bool is_private, double scale);
@@ -259,15 +257,13 @@ void gb_view_ime_commit(uint64_t view, const char* text);
 void gb_view_ime_preedit(uint64_t view, const char* text);
 
 /* Answers to the requests in events. */
-void gb_answer_alert(uint64_t view);
-void gb_answer_confirm(uint64_t view, bool accepted);
-void gb_answer_prompt(uint64_t view, const char* text); /* NULL cancels */
-void gb_answer_yes_no(uint64_t view, uint64_t id, bool yes);
-void gb_answer_permission(uint64_t view, uint64_t id, int32_t outcome); /* 0 always, 1 once, 2 block, 3 dismissed */
-void gb_answer_auth(uint64_t view, uint64_t id, const char* user, const char* password);
-void gb_answer_files(uint64_t view, uint64_t id, const char* const* paths, size_t count);
+void gb_answer_alert(uint64_t id);
+void gb_answer_prompt(uint64_t id, const char* text); /* also for a date or a time, and NULL cancels */
+void gb_answer_yes_no(uint64_t id, bool yes);
+void gb_answer_permission(uint64_t id, int32_t outcome); /* 0 always, 1 once, 2 block, 3 dismissed */
+void gb_answer_auth(uint64_t id, const char* user, const char* password);
+void gb_answer_files(uint64_t id, const char* const* paths, size_t count);
 void gb_answer_color(uint64_t view, uint64_t id, bool picked, uint32_t argb);
-void gb_answer_date(uint64_t view, uint64_t id, const char* value);
 void gb_answer_select(uint64_t view, uint64_t id, int64_t item); /* -1 for none */
 void gb_answer_download_path(uint64_t id, const char* path);
 void gb_answer_clipboard_text(uint64_t id, const char* text);

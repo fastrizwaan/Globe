@@ -83,9 +83,8 @@ struct View {
     bool is_picture { false };
     bool has_pointer { false };
     double scale { 1 };
-    Optional<Web::HTML::PreparedNavigationDescriptor> menu_link;
-    Optional<Web::HTML::PreparedNavigationDescriptor> menu_media;
-    Optional<String> menu_image_type;
+    u64 menu { 0 };
+    u64 discard_generation { 0 };
     Vector<WebView::ExtensionMenu> extension_menus;
 };
 
@@ -115,6 +114,50 @@ HashMap<u64, HeldFrame>& held_frames()
 }
 u64 s_next_token = 1;
 
+// The questions of the engine that Globe has yet to answer, by the IDs that Globe's interface knows them by. They are never
+// freed, as the engine's library may still say that one was cancelled after the connection is gone.
+u64 s_next_question = 1;
+template<typename... Values>
+class Questions {
+public:
+    static Questions& the()
+    {
+        static auto* questions = new Questions;
+        return *questions;
+    }
+    // What is to happen if the engine no longer waits for the answer is given the ID.
+    u64 add(IPC::Reply<Values...> reply, Function<void(u64)> on_cancelled = {})
+    {
+        auto id = s_next_question++;
+        reply.on_cancelled([this, id, on_cancelled = move(on_cancelled)] {
+            auto cancelled = m_replies.take(id);
+            if (cancelled.has_value() && on_cancelled)
+                on_cancelled(id);
+        });
+        m_replies.set(id, move(reply));
+        return id;
+    }
+    void answer(u64 id, Values const&... values)
+    {
+        if (auto reply = m_replies.take(id); reply.has_value())
+            (*reply)(values...);
+    }
+
+private:
+    HashMap<u64, IPC::Reply<Values...>> m_replies;
+};
+
+// The list of choices that a view shows. The page can replace the choices, and then it is a new question to the interface.
+struct Choices {
+    u64 question { 0 };
+    u64 shown { 0 };
+};
+HashMap<u64, Choices>& choices()
+{
+    static auto* map = new HashMap<u64, Choices>;
+    return *map;
+}
+
 // The histories of pages that were unloaded, by the ID of what the Hub keeps of them.
 HashMap<u64, Optional<WebView::SessionHistorySnapshot>>& discarded_histories()
 {
@@ -129,6 +172,7 @@ StringView cursor_name(Gfx::StandardCursor cursor)
     case Hidden: return "none"sv;
     case Crosshair: return "crosshair"sv;
     case IBeam: return "text"sv;
+    case VerticalIBeam: return "vertical-text"sv;
     case ResizeHorizontal: return "ew-resize"sv;
     case ResizeVertical: return "ns-resize"sv;
     case ResizeDiagonalTLBR: return "nwse-resize"sv;
@@ -327,7 +371,7 @@ public:
         flags |= state.can_navigate_back ? GB_STATE_BACK : 0;
         flags |= state.can_navigate_forward ? GB_STATE_FORWARD : 0;
         flags |= state.crash_overlay_active ? GB_STATE_CRASHED : 0;
-        flags |= state.plays_audio_indicator_visible ? GB_STATE_AUDIO : 0;
+        flags |= state.visible_tab_indicators.contains_slow(WebView::TabIndicator::PlayingAudio) ? GB_STATE_AUDIO : 0;
         flags |= state.page_mute_state == Web::HTML::MuteState::Muted ? GB_STATE_MUTED : 0;
         Event event(GB_EVENT_STATE, id);
         event.s1(state.displayed_url.serialize().to_byte_string()).s2(narrow(state.title)).nums(flags).x(state.zoom_level);
@@ -392,7 +436,12 @@ public:
     }
     virtual void view_enter_tooltip_area(u64 id, ByteString text) override { Event(GB_EVENT_TOOLTIP, id).s1(move(text)).send(); }
     virtual void view_leave_tooltip_area(u64 id) override { Event(GB_EVENT_TOOLTIP, id).send(); }
-    virtual void view_discard(u64 id) override { Event(GB_EVENT_DISCARD, id).send(); }
+    virtual void view_discard(u64 id, u64 generation) override
+    {
+        if (auto* view = find(id))
+            view->discard_generation = generation;
+        Event(GB_EVENT_DISCARD, id).send();
+    }
     virtual void view_close(u64 id) override { Event(GB_EVENT_CLOSE, id).send(); }
     virtual void view_activate_tab(u64 id) override { Event(GB_EVENT_ACTIVATE, id).send(); }
     virtual void view_activate_tab_and_window(u64 id) override { Event(GB_EVENT_ACTIVATE, id).send(); }
@@ -426,9 +475,9 @@ public:
         auto* parent = find(source);
         auto id = open_view(secret, parent ? parent->scale : 1, {});
         if (!id)
-            return;
+            return async_release_held_navigation(navigation.navigation_id);
         Event(GB_EVENT_NEW_TAB, source).id(id).nums(activate, secret, window).send();
-        async_view_load_navigation(id, move(navigation));
+        async_view_load_held_navigation(id, navigation.navigation_id);
     }
     virtual void view_open_new_view(u64 id, u64 new_id, Hub::ViewState state, Web::HTML::ActivateTab activate, Web::HTML::WebViewHints hints) override
     {
@@ -602,31 +651,58 @@ public:
     }
 
     // ^HubClient: dialogs
-    virtual void view_request_alert(u64 id, Utf16String message) override { Event(GB_EVENT_ALERT, id).s1(narrow(message)).send(); }
-    virtual void view_request_confirm(u64 id, Utf16String message) override { Event(GB_EVENT_CONFIRM, id).s1(narrow(message)).send(); }
-    virtual void view_request_prompt(u64 id, Utf16String message, Utf16String value) override { Event(GB_EVENT_PROMPT, id).s1(narrow(message)).s2(narrow(value)).send(); }
+    static Function<void(u64)> withdraw(GbEventKind kind, u64 view, i64 what = 0)
+    {
+        return [=](u64 id) { Event(kind, view).id(id).nums(what).send(); };
+    }
+    virtual void view_request_alert(u64 id, URL::Origin, Utf16String message, IPC::Reply<> reply) override
+    {
+        auto question = Questions<>::the().add(move(reply), withdraw(GB_EVENT_DISMISS_DIALOG, id));
+        Event(GB_EVENT_ALERT, id).id(question).s1(narrow(message)).send();
+    }
+    virtual void view_request_confirm(u64 id, URL::Origin, Utf16String message, IPC::Reply<bool> reply) override
+    {
+        auto question = Questions<bool>::the().add(move(reply), withdraw(GB_EVENT_DISMISS_DIALOG, id));
+        Event(GB_EVENT_CONFIRM, id).id(question).s1(narrow(message)).send();
+    }
+    virtual void view_request_prompt(u64 id, URL::Origin, Utf16String message, Utf16String value, IPC::Reply<Optional<Utf16String>> reply) override
+    {
+        auto question = Questions<Optional<Utf16String>>::the().add(move(reply), withdraw(GB_EVENT_DISMISS_DIALOG, id));
+        Event(GB_EVENT_PROMPT, id).id(question).s1(narrow(message)).s2(narrow(value)).send();
+    }
     virtual void view_request_accept_dialog(u64 id) override { Event(GB_EVENT_DISMISS_DIALOG, id).nums(1).send(); }
     virtual void view_request_dismiss_dialog(u64 id) override { Event(GB_EVENT_DISMISS_DIALOG, id).nums(0).send(); }
-    virtual void view_request_before_unload(u64 id, u64 answer, String) override { Event(GB_EVENT_BEFORE_UNLOAD, id).id(answer).send(); }
-    virtual void view_request_external_url_confirmation(u64 id, u64 answer, URL::URL url, URL::Origin, String application) override
+    virtual void view_request_before_unload(u64 id, String, IPC::Reply<bool> reply) override
     {
-        Event(GB_EVENT_EXTERNAL_URL, id).id(answer).s1(url.serialize().to_byte_string()).s2(application.to_byte_string()).send();
+        Event(GB_EVENT_BEFORE_UNLOAD, id).id(Questions<bool>::the().add(move(reply), withdraw(GB_EVENT_DISMISS_DIALOG, id))).send();
     }
-    virtual void view_request_permission(u64 id, u64 answer, WebView::PermissionPromptRequest request) override
+    virtual void view_request_external_url_confirmation(u64 id, URL::URL url, URL::Origin, String application, IPC::Reply<bool> reply) override
+    {
+        auto question = Questions<bool>::the().add(move(reply), withdraw(GB_EVENT_DISMISS_DIALOG, id));
+        Event(GB_EVENT_EXTERNAL_URL, id).id(question).s1(url.serialize().to_byte_string()).s2(application.to_byte_string()).send();
+    }
+    virtual void view_request_permission(u64 id, WebView::PermissionPromptRequest request, IPC::Reply<Web::Permissions::PromptOutcome> reply) override
     {
         async_view_did_show_permission_prompt(id, request);
-        Event(GB_EVENT_PERMISSION, id).id(answer).nums(to_underlying(request.name)).s1(request.top_level_origin.serialize().to_byte_string()).send();
+        auto question = Questions<Web::Permissions::PromptOutcome>::the().add(move(reply), withdraw(GB_EVENT_CANCEL_PERMISSION, id));
+        Event(GB_EVENT_PERMISSION, id).id(question).nums(to_underlying(request.name)).s1(request.top_level_origin.serialize().to_byte_string()).send();
     }
-    virtual void view_cancel_permission_prompt(u64 id, WebView::PermissionPromptRequest) override { Event(GB_EVENT_CANCEL_PERMISSION, id).send(); }
-    virtual void view_request_paste_confirmation(u64 id, u64 answer) override { Event(GB_EVENT_PASTE_CONFIRM, id).id(answer).send(); }
-    virtual void view_request_authentication(u64 id, u64 request, URL::URL url, bool) override { Event(GB_EVENT_AUTH, id).id(request).s1(url.serialize().to_byte_string()).send(); }
-    virtual void view_cancel_authentication_request(u64 id, u64 request) override { Event(GB_EVENT_CANCEL_AUTH, id).id(request).send(); }
-    virtual void view_request_color_picker(u64 id, u64 picker, Color color) override { Event(GB_EVENT_COLOR_PICKER, id).id(picker).nums(color.value()).send(); }
-    virtual void view_request_date_picker(u64 id, u64 picker, Utf16String type, Utf16String value, Utf16String, Utf16String) override
+    virtual void view_request_paste_confirmation(u64 id, IPC::Reply<bool> reply) override
     {
-        Event(GB_EVENT_DATE_PICKER, id).id(picker).s1(narrow(type)).s2(narrow(value)).send();
+        Event(GB_EVENT_PASTE_CONFIRM, id).id(Questions<bool>::the().add(move(reply), withdraw(GB_EVENT_DISMISS_DIALOG, id))).send();
     }
-    virtual void view_request_file_picker(u64 id, u64 picker, Web::HTML::FileFilter filter, Web::HTML::AllowMultipleFiles multiple) override
+    virtual void view_request_authentication(u64 id, URL::URL url, bool, IPC::Reply<Optional<Utf16String>, Utf16String> reply) override
+    {
+        auto question = Questions<Optional<Utf16String>, Utf16String>::the().add(move(reply), withdraw(GB_EVENT_CANCEL_AUTH, id));
+        Event(GB_EVENT_AUTH, id).id(question).s1(url.serialize().to_byte_string()).send();
+    }
+    virtual void view_request_color_picker(u64 id, u64 picker, Color color) override { Event(GB_EVENT_COLOR_PICKER, id).id(picker).nums(color.value()).send(); }
+    virtual void view_request_date_picker(u64 id, Utf16String type, Utf16String value, Utf16String, Utf16String, IPC::Reply<Optional<Utf16String>> reply) override
+    {
+        auto question = Questions<Optional<Utf16String>>::the().add(move(reply), withdraw(GB_EVENT_WITHDRAW_PICKER, id, 2));
+        Event(GB_EVENT_DATE_PICKER, id).id(question).s1(narrow(type)).s2(narrow(value)).send();
+    }
+    virtual void view_request_file_picker(u64 id, Web::HTML::FileFilter filter, Web::HTML::AllowMultipleFiles multiple, IPC::Reply<Vector<Web::HTML::SelectedFile>> reply) override
     {
         StringBuilder text;
         for (auto const& entry : filter.filters) {
@@ -639,12 +715,11 @@ public:
                 [&](Web::HTML::FileFilter::Extension const& extension) { text.appendff(".{}", narrow(extension.value)); });
             text.append('\n');
         }
-        Event(GB_EVENT_FILE_PICKER, id).id(picker).nums(multiple == Web::HTML::AllowMultipleFiles::Yes).s1(text.to_byte_string()).send();
+        auto question = Questions<Vector<Web::HTML::SelectedFile>>::the().add(move(reply), withdraw(GB_EVENT_WITHDRAW_PICKER, id, 0));
+        Event(GB_EVENT_FILE_PICKER, id).id(question).nums(multiple == Web::HTML::AllowMultipleFiles::Yes).s1(text.to_byte_string()).send();
     }
-    virtual void view_withdraw_file_picker(u64 id) override { Event(GB_EVENT_WITHDRAW_PICKER, id).nums(0).send(); }
     virtual void view_withdraw_color_picker(u64 id) override { Event(GB_EVENT_WITHDRAW_PICKER, id).nums(1).send(); }
-    virtual void view_withdraw_date_picker(u64 id) override { Event(GB_EVENT_WITHDRAW_PICKER, id).nums(2).send(); }
-    virtual void view_request_select_dropdown(u64 id, u64 request, Gfx::IntRect rect, float, Vector<Web::HTML::SelectItem> items) override
+    void show_choices(u64 id, Gfx::IntRect rect, Vector<Web::HTML::SelectItem> const& items)
     {
         JsonArray list;
         for (auto const& item : items) {
@@ -669,9 +744,27 @@ public:
                     list.must_append(move(object));
                 });
         }
-        Event(GB_EVENT_SELECT, id).id(request).nums(rect.x(), rect.y(), rect.width(), rect.height()).s1(list.serialized().to_byte_string()).send();
+        auto shown = s_next_question++;
+        choices().find(id)->value.shown = shown;
+        Event(GB_EVENT_SELECT, id).id(shown).nums(rect.x(), rect.y(), rect.width(), rect.height()).s1(list.serialized().to_byte_string()).send();
     }
-    virtual void view_close_select_dropdown(u64 id) override { Event(GB_EVENT_CLOSE_SELECT, id).send(); }
+    virtual void view_request_select_dropdown(u64 id, Gfx::IntRect rect, float, Vector<Web::HTML::SelectItem> items, IPC::Reply<Optional<u32>> reply) override
+    {
+        auto question = Questions<Optional<u32>>::the().add(move(reply), [id](u64 question) {
+            // Another list may be there by now.
+            if (auto current = choices().get(id); !current.has_value() || current->question != question)
+                return;
+            choices().remove(id);
+            Event(GB_EVENT_CLOSE_SELECT, id).send();
+        });
+        choices().set(id, { question, 0 });
+        show_choices(id, rect, items);
+    }
+    virtual void view_update_select_dropdown(u64 id, Gfx::IntRect rect, float, Vector<Web::HTML::SelectItem> items) override
+    {
+        if (choices().contains(id))
+            show_choices(id, rect, items);
+    }
     virtual void view_request_context_menu(u64 id, WebView::ContextMenuRequest request) override
     {
         auto* view = find(id);
@@ -691,13 +784,13 @@ public:
         flags |= request.makes_link_to_highlight ? GB_MENU_HIGHLIGHT : 0;
         flags |= view->state.can_undo ? GB_MENU_CAN_UNDO : 0;
         flags |= view->state.can_redo ? GB_MENU_CAN_REDO : 0;
-        if (request.link_navigation.has_value()) {
+        if (request.link_url.has_value()) {
             flags |= GB_MENU_LINK;
-            event.s1(WebView::url_text_to_copy(request.link_navigation->url));
+            event.s1(WebView::url_text_to_copy(*request.link_url));
         }
-        if (request.kind == WebView::ContextMenuKind::Image && request.navigation.has_value()) {
+        if (request.kind == WebView::ContextMenuKind::Image && request.resource_url.has_value()) {
             flags |= GB_MENU_IMAGE;
-            event.s2(request.navigation->url.serialize().to_byte_string());
+            event.s2(request.resource_url->serialize().to_byte_string());
         } else if (request.media.has_value()) {
             auto const& media = *request.media;
             flags |= GB_MENU_MEDIA;
@@ -718,9 +811,7 @@ public:
         }
         if (request.selected_text.has_value())
             event.s3(request.selected_text->to_byte_string());
-        view->menu_link = move(request.link_navigation);
-        view->menu_media = move(request.navigation);
-        view->menu_image_type = move(request.image_mime_type);
+        view->menu = request.id;
         flags |= request.extension_menus.is_empty() ? 0 : GB_MENU_EXTENSIONS;
         view->extension_menus = move(request.extension_menus);
         event.nums(request.widget_position.x(), request.widget_position.y(), flags).send();
@@ -750,13 +841,13 @@ public:
     }
 
     // ^HubClient: spelling
-    virtual void spell_checker_check(u64 request, i64 document, Utf16String text) override { async_spell_checker_checked(request, Spelling::the().check(document, text)); }
-    virtual void spell_checker_guesses(u64 request, i64, Utf16String word) override { async_spell_checker_guessed(request, Spelling::the().guesses(word)); }
+    virtual void spell_checker_check(i64 document, Utf16String text, IPC::Reply<Vector<Web::SpellingError>> reply) override { reply(Spelling::the().check(document, text)); }
+    virtual void spell_checker_guesses(i64, Utf16String word, IPC::Reply<Vector<Utf16String>> reply) override { reply(Spelling::the().guesses(word)); }
     virtual void spell_checker_ignore(i64 document, Utf16String word) override { Spelling::the().ignore(document, word); }
     virtual void spell_checker_learn(i64, Utf16String word) override { Spelling::the().learn(word); }
     virtual void spell_checker_close_document(i64 document) override { Spelling::the().forget(document); }
-    virtual void spell_checker_suggest(u64 request, i64, Utf16String, u32) override { async_spell_checker_suggested(request, {}); }
-    virtual void spell_checker_find_text_replacement(u64 request, i64, Utf16String) override { async_spell_checker_found_text_replacement(request, {}); }
+    virtual void spell_checker_suggest(i64, Utf16String, u32, IPC::Reply<Optional<Web::WritingSuggestion>> reply) override { reply({}); }
+    virtual void spell_checker_find_text_replacement(i64, Utf16String, IPC::Reply<Optional<Web::TextReplacement>> reply) override { reply({}); }
 
     // ^HubClient: gamepads, which are looked for once a page asks
     virtual void gamepad_start(bool ignore_system_gamepads) override
@@ -854,22 +945,27 @@ public:
     }
     static Core::GeolocationError no_location() { return { Core::GeolocationError::Type::PositionUnavailable, "The location is not available"_string }; }
     virtual void geolocation_start() override { (void)location(); }
-    virtual void geolocation_request_position(u64 id) override
+    virtual void geolocation_request_position(IPC::Reply<Hub::GeolocationResult> reply) override
     {
         auto* provider = location();
         if (!provider)
-            return async_geolocation_error(id, no_location());
+            return reply(no_location());
+        auto id = Questions<Hub::GeolocationResult>::the().add(move(reply), [](u64 id) {
+            if (!s_hub)
+                return;
+            if (auto request = s_hub->m_location_requests.take(id); request.has_value())
+                s_hub->m_location->cancel_current_position_request(*request);
+        });
+        auto finish = [this, id](Hub::GeolocationResult result) {
+            m_location_requests.remove(id);
+            Questions<Hub::GeolocationResult>::the().answer(id, result);
+        };
         auto request = provider->request_current_position(
-            [this, id](Core::GeolocationCoordinates coordinates) { m_location_requests.remove(id); async_geolocation_position(id, coordinates); },
-            [this, id](Core::GeolocationError error) { m_location_requests.remove(id); async_geolocation_error(id, error); });
+            [finish](Core::GeolocationCoordinates coordinates) { finish(move(coordinates)); },
+            [finish](Core::GeolocationError error) { finish(move(error)); });
         if (request.is_error())
-            return async_geolocation_error(id, request.release_error());
+            return finish(request.release_error());
         m_location_requests.set(id, request.value());
-    }
-    virtual void geolocation_cancel_position_request(u64 id) override
-    {
-        if (auto request = m_location_requests.take(id); request.has_value())
-            m_location->cancel_current_position_request(*request);
     }
     virtual void geolocation_start_watching(u64 id) override
     {
@@ -890,35 +986,28 @@ public:
     }
 
     // What Globe has no interface for is declined, so that the page is not left waiting.
-    virtual void view_request_passkey_choice(u64 id, u64 answer, WebView::PasskeyChoiceKind, String, Vector<Utf16String>) override { async_view_answer_passkey_choice(id, answer, {}); }
-    virtual void view_request_security_key_prompt(u64 id, u64 answer, WebView::SecurityKeyPromptKind, String, ByteBuffer) override { async_view_answer(id, answer, false); }
-    virtual void view_request_pin(u64 id, u64 answer, WebView::PinPromptReason, String) override { async_view_answer_pin(id, answer, {}); }
-    virtual void extension_history_search(WebView::ExtensionHistorySearch search) override { async_extension_history_search_done(search.id, {}); }
-    virtual void extension_bookmarks_read(u64 request) override { async_extension_bookmarks_read(request, "[]"_string); }
-    virtual void extension_sessions_request(u64 request, bool restore, Optional<u64>) override
-    {
-        if (restore)
-            async_extension_closed_tab_restored(request, "Not supported"_string, 0);
-        else
-            async_extension_closed_tabs_read(request, "[]"_string);
-    }
-    virtual void external_url_resolve_handler(u64 request, URL::URL url) override
+    virtual void view_request_passkey_choice(u64, WebView::PasskeyChoiceKind, String, Vector<Utf16String>, IPC::Reply<Optional<u32>> reply) override { reply({}); }
+    virtual void view_request_security_key_prompt(u64, WebView::SecurityKeyPromptKind, String, ByteBuffer, IPC::Reply<> reply) override { reply(); }
+    virtual void view_request_pin(u64, WebView::PinPromptReason, String, IPC::Reply<Optional<String>> reply) override { reply({}); }
+    virtual void extension_history_search(WebView::ExtensionHistorySearch, IPC::Reply<Vector<WebView::ExtensionHistoryPage>> reply) override { reply({}); }
+    virtual void extension_bookmarks_read(IPC::Reply<String> reply) override { reply("[]"_string); }
+    virtual void extension_read_closed_tabs(IPC::Reply<String> reply) override { reply("[]"_string); }
+    virtual void extension_restore_closed_tab(Optional<u64>, IPC::Reply<Optional<String>, u64> reply) override { reply("Not supported"_string, 0); }
+    virtual void external_url_resolve_handler(URL::URL url, IPC::Reply<Optional<u64>, String, bool> reply) override
     {
         auto handled = first_is_one_of(url.scheme(), "mailto"sv, "tel"sv, "magnet"sv, "sms"sv, "xmpp"sv);
-        if (handled)
-            m_external_urls.set(request, url);
-        async_external_url_handler_resolved(request, handled ? Optional<u64> { request } : Optional<u64> {}, "another app"_string, false);
+        // The desktop finds the app again when it is opened, so there is nothing for the ID to name.
+        reply(handled ? Optional<u64> { 1 } : Optional<u64> {}, "another app"_string, false);
     }
-    virtual void external_url_launch(u64, u64 request, URL::URL url) override
+    virtual void external_url_launch(u64, URL::URL url, IPC::Reply<bool> reply) override
     {
         GError* error = nullptr;
         auto launched = g_app_info_launch_default_for_uri(url.serialize().to_byte_string().characters(), nullptr, &error);
         g_clear_error(&error);
-        async_external_url_launched(request, launched);
+        reply(launched);
     }
-    virtual void external_url_release_handler(u64 handler) override { m_external_urls.remove(handler); }
-    virtual void capture_request_authorization(WebView::CaptureDevice device) override { async_capture_authorization_changed(device, WebView::CaptureAuthorization::Authorized); }
-    virtual void default_browser_make_default() override { async_default_browser_make_default_finished(true, {}); }
+    virtual void capture_request_authorization(WebView::CaptureDevice, IPC::Reply<WebView::CaptureAuthorization> reply) override { reply(WebView::CaptureAuthorization::Authorized); }
+    virtual void default_browser_make_default(IPC::Reply<WebView::MakeDefaultBrowserResult> reply) override { reply({ .failed = true, .system_message = {} }); }
 
     // ^HubClient: extensions
     JsonObject action_state_json(Hub::ExtensionActionState const& state, HashTable<u64>& icons)
@@ -1001,7 +1090,7 @@ public:
         async_destroy_view(id);
         extension_notice("Sidebars Are Not Supported"_string, "This extension wants to open a sidebar, which Globe cannot show yet."_string);
     }
-    virtual void extension_install_prompt(Hub::ExtensionInstallPrompt prompt) override
+    virtual void extension_install_prompt(Hub::ExtensionInstallPrompt prompt, IPC::Reply<bool> reply) override
     {
         JsonObject texts;
         texts.set("version"sv, prompt.version_line);
@@ -1011,19 +1100,20 @@ public:
             texts.set("keptIntro"sv, *prompt.kept_intro);
         texts.set("keptGroups"sv, groups_json(prompt.kept_groups));
         texts.set("notice"sv, prompt.notice);
-        Event(GB_EVENT_EXTENSION_PROMPT).id(prompt.request_id).nums(1, prompt.is_signed, prompt.is_update).s1(prompt.title.to_byte_string()).s2(texts.serialized().to_byte_string()).send();
+        auto question = Questions<bool>::the().add(move(reply), withdraw(GB_EVENT_EXTENSION_PROMPT_CLOSE, 0));
+        Event(GB_EVENT_EXTENSION_PROMPT).id(question).nums(1, prompt.is_signed, prompt.is_update).s1(prompt.title.to_byte_string()).s2(texts.serialized().to_byte_string()).send();
     }
-    virtual void extension_permission_prompt(Hub::ExtensionPermissionPrompt prompt) override
+    virtual void extension_permission_prompt(Hub::ExtensionPermissionPrompt prompt, IPC::Reply<bool> reply) override
     {
         JsonObject texts;
         texts.set("intro"sv, prompt.intro);
         texts.set("groups"sv, groups_json(prompt.groups));
-        Event(GB_EVENT_EXTENSION_PROMPT).id(prompt.request_id).nums(0, 1).s1(prompt.title.to_byte_string()).s2(texts.serialized().to_byte_string()).send();
+        auto question = Questions<bool>::the().add(move(reply), withdraw(GB_EVENT_EXTENSION_PROMPT_CLOSE, 0));
+        Event(GB_EVENT_EXTENSION_PROMPT).id(question).nums(0, 1).s1(prompt.title.to_byte_string()).s2(texts.serialized().to_byte_string()).send();
     }
-    virtual void extension_permission_prompt_close(u64 request) override { Event(GB_EVENT_EXTENSION_PROMPT_CLOSE).id(request).send(); }
     virtual void extension_notice(String title, String text) override { Event(GB_EVENT_EXTENSION_NOTICE).s1(title.to_byte_string()).s2(text.to_byte_string()).send(); }
     virtual void choose_extension_to_install() override { Event(GB_EVENT_CHOOSE_EXTENSION).send(); }
-    virtual void window_request(WebView::WindowRequest request) override
+    virtual void window_request(WebView::WindowRequest request, IPC::Reply<Optional<String>, Optional<u64>> reply) override
     {
         using Kind = WebView::WindowRequest::Kind;
         auto name = [&] {
@@ -1034,8 +1124,10 @@ public:
             case Kind::OpenWindow: return "open"sv;
             case Kind::ChangeWindow: return "change"sv;
             case Kind::RemoveWindow: return "remove"sv;
+            case Kind::RemoveTab: return "close"sv;
             }
-            VERIFY_NOT_REACHED();
+            // A newer engine may want more, which the interface declines.
+            return ""sv;
         }();
         JsonObject object;
         JsonArray moves, urls;
@@ -1060,7 +1152,7 @@ public:
         object.set("width"sv, request.width.value_or(0));
         object.set("height"sv, request.height.value_or(0));
         object.set("private"sv, request.is_private);
-        Event(GB_EVENT_WINDOW_REQUEST).id(request.id).s1(object.serialized().to_byte_string()).send();
+        Event(GB_EVENT_WINDOW_REQUEST).id(Questions<Optional<String>, Optional<u64>>::the().add(move(reply))).s1(object.serialized().to_byte_string()).send();
     }
 
     // ^HubClient: downloads
@@ -1078,7 +1170,10 @@ public:
     virtual void download_added(Hub::DownloadState download) override { report_download(download); }
     virtual void download_updated(Hub::DownloadState download) override { report_download(download); }
     virtual void download_removed(u64 id, WebView::IsPrivate) override { Event(GB_EVENT_DOWNLOAD_REMOVED).id(id).send(); }
-    virtual void app_ask_user_for_download_path(u64 request, ByteString file) override { Event(GB_EVENT_DOWNLOAD_PATH).id(request).s1(move(file)).send(); }
+    virtual void app_ask_user_for_download_path(ByteString file, IPC::Reply<Optional<ByteString>> reply) override
+    {
+        Event(GB_EVENT_DOWNLOAD_PATH).id(Questions<Optional<ByteString>>::the().add(move(reply))).s1(move(file)).send();
+    }
 
     // ^HubClient: the application
     virtual void app_set_clipboard_text(String text, WebView::Application::ClipboardType type) override
@@ -1096,11 +1191,14 @@ public:
             event.send();
         }
     }
-    virtual void app_read_clipboard_text(u64 request, WebView::Application::ClipboardType type) override
+    virtual void app_read_clipboard_text(WebView::Application::ClipboardType type, IPC::Reply<Utf16String> reply) override
     {
-        Event(GB_EVENT_READ_CLIPBOARD).id(request).nums(type == WebView::Application::ClipboardType::Selection, 0).send();
+        Event(GB_EVENT_READ_CLIPBOARD).id(Questions<Utf16String>::the().add(move(reply))).nums(type == WebView::Application::ClipboardType::Selection, 0).send();
     }
-    virtual void app_read_clipboard_item(u64 request) override { Event(GB_EVENT_READ_CLIPBOARD).id(request).nums(0, 1).send(); }
+    virtual void app_read_clipboard_item(IPC::Reply<Web::Clipboard::SystemClipboardItem> reply) override
+    {
+        Event(GB_EVENT_READ_CLIPBOARD).id(Questions<Web::Clipboard::SystemClipboardItem>::the().add(move(reply))).nums(0, 1).send();
+    }
     virtual void app_display_error_dialog(String message) override { Event(GB_EVENT_ERROR).s1(message.to_byte_string()).send(); }
     virtual void app_quit_for_signal() override { Event(GB_EVENT_QUIT).send(); }
     virtual void settings_changed(ByteString json, u64 last_change) override
@@ -1113,10 +1211,8 @@ public:
         Event(GB_EVENT_NOTIFICATION).id(id).s1(narrow(data.title)).s2(narrow(data.body)).send();
     }
     virtual void notification_close(u64 id) override { Event(GB_EVENT_NOTIFICATION_CLOSE).id(id).send(); }
-    virtual void request_finished(u64 id, bool, Optional<u32>, Vector<HTTP::Header>, ByteString body) override { Event(GB_EVENT_SEARCH_SUGGESTIONS).id(id).s1(move(body)).send(); }
 
 private:
-    HashMap<u64, URL::URL> m_external_urls;
     HashTable<u64> m_sent_icons;
     RefPtr<Gfx::Bitmap const> m_art;
     OwnPtr<Core::GeolocationProvider> m_location;
@@ -1359,7 +1455,10 @@ void gb_view_destroy(uint64_t id)
 uint64_t gb_view_discard(uint64_t id)
 {
     HUB_OR_RETURN(0);
-    auto kept = s_hub->view_keep_state_for_discarding(id);
+    auto* view = find(id);
+    if (!view)
+        return 0;
+    auto kept = s_hub->view_keep_state_for_discarding(id, view->discard_generation);
     if (!kept.has_value())
         return 0;
     discarded_histories().set(*kept, s_hub->view_session_history_snapshot(id));
@@ -1368,7 +1467,8 @@ uint64_t gb_view_discard(uint64_t id)
 void gb_view_keep(uint64_t id)
 {
     HUB_OR_RETURN();
-    s_hub->async_view_decline_discard(id);
+    if (auto* view = find(id))
+        s_hub->async_view_decline_discard(id, view->discard_generation);
 }
 bool gb_view_restore(uint64_t id, uint64_t discarded)
 {
@@ -1396,11 +1496,6 @@ void gb_view_load(uint64_t id, char const* text)
     HUB_OR_RETURN();
     if (auto url = parse(text); url.has_value())
         s_hub->async_view_load(id, *url, Web::Bindings::NavigationHistoryBehavior::Auto);
-}
-void gb_view_load_html(uint64_t id, char const* html)
-{
-    HUB_OR_RETURN();
-    s_hub->async_view_load_html(id, str(html));
 }
 void gb_view_reload(uint64_t id, bool bypass)
 {
@@ -1506,22 +1601,20 @@ void gb_view_edit(uint64_t id, GbEdit edit)
     case GB_EDIT_SCREENSHOT: return s_hub->async_view_take_and_save_screenshot(id, WebView::ViewImplementation::ScreenshotType::Full);
     }
 }
-static void open_from_menu(u64 id, Optional<Web::HTML::PreparedNavigationDescriptor> View::* what, int32_t where)
+static void follow_from_menu(u64 id, WebView::ContextMenuNavigationTarget target, GbFollow how)
 {
     HUB_OR_RETURN();
     auto* view = find(id);
-    if (!view || !(view->*what).has_value())
+    if (!view)
         return;
-    auto navigation = (view->*what).release_value();
-    if (where < 0)
-        s_hub->async_view_load_navigation(id, move(navigation));
-    else if (where == 0)
-        s_hub->async_view_open_navigation_in_new_tab(id, move(navigation), Web::HTML::ActivateTab::No);
-    else
-        s_hub->async_view_open_navigation_in_new_window(id, move(navigation), where == 2 || view->is_private ? WebView::IsPrivate::Yes : WebView::IsPrivate::No);
+    using enum WebView::ContextMenuNavigationAction;
+    static constexpr WebView::ContextMenuNavigationAction actions[] = { Open, OpenInNewTab, OpenInNewWindow, OpenInPrivateWindow, SaveAs };
+    // The engine opens no window that is not private for a page that is.
+    auto action = how == GB_FOLLOW_NEW_WINDOW && view->is_private ? OpenInPrivateWindow : actions[how];
+    s_hub->async_view_do_context_menu_navigation_action(id, view->menu, target, action);
 }
-void gb_view_open_menu_link(uint64_t id, int32_t where) { open_from_menu(id, &View::menu_link, where); }
-void gb_view_open_menu_media(uint64_t id, int32_t where) { open_from_menu(id, &View::menu_media, where); }
+void gb_view_follow_menu_link(uint64_t id, GbFollow how) { follow_from_menu(id, WebView::ContextMenuNavigationTarget::Link, how); }
+void gb_view_follow_menu_media(uint64_t id, GbFollow how) { follow_from_menu(id, WebView::ContextMenuNavigationTarget::Resource, how); }
 void gb_view_menu_media(uint64_t id, GbMedia what)
 {
     HUB_OR_RETURN();
@@ -1533,17 +1626,6 @@ void gb_view_menu_media_speed(uint64_t id, double speed)
 {
     HUB_OR_RETURN();
     s_hub->async_view_set_context_menu_media_playback_rate(id, speed);
-}
-void gb_view_download(uint64_t id, char const* text)
-{
-    HUB_OR_RETURN();
-    auto url = parse(text);
-    if (!url.has_value())
-        return;
-    // The type of an image gives its name an ending, if the address has none.
-    auto* view = find(id);
-    auto is_image = view && view->menu_media.has_value() && view->menu_media->url == *url;
-    s_hub->async_view_download_url(id, *url, true, is_image ? view->menu_image_type : Optional<String> {});
 }
 void gb_view_find(uint64_t id, char const* text, bool match_case)
 {
@@ -1718,37 +1800,26 @@ void gb_view_ime_preedit(uint64_t id, char const* text)
 
 void gb_answer_alert(uint64_t id)
 {
-    HUB_OR_RETURN();
-    s_hub->async_view_alert_closed(id);
-}
-void gb_answer_confirm(uint64_t id, bool accepted)
-{
-    HUB_OR_RETURN();
-    s_hub->async_view_confirm_closed(id, accepted);
+    Questions<>::the().answer(id);
 }
 void gb_answer_prompt(uint64_t id, char const* text)
 {
-    HUB_OR_RETURN();
-    s_hub->async_view_prompt_closed(id, text ? Optional<Utf16String> { utf16(text) } : Optional<Utf16String> {});
+    Questions<Optional<Utf16String>>::the().answer(id, text ? Optional<Utf16String> { utf16(text) } : Optional<Utf16String> {});
 }
-void gb_answer_yes_no(uint64_t id, uint64_t answer, bool yes)
+void gb_answer_yes_no(uint64_t id, bool yes)
 {
-    HUB_OR_RETURN();
-    s_hub->async_view_answer(id, answer, yes);
+    Questions<bool>::the().answer(id, yes);
 }
-void gb_answer_permission(uint64_t id, uint64_t answer, int32_t outcome)
+void gb_answer_permission(uint64_t id, int32_t outcome)
 {
-    HUB_OR_RETURN();
-    s_hub->async_view_answer_permission_request(id, answer, static_cast<Web::Permissions::PromptOutcome>(outcome));
+    Questions<Web::Permissions::PromptOutcome>::the().answer(id, static_cast<Web::Permissions::PromptOutcome>(outcome));
 }
-void gb_answer_auth(uint64_t id, uint64_t request, char const* user, char const* password)
+void gb_answer_auth(uint64_t id, char const* user, char const* password)
 {
-    HUB_OR_RETURN();
-    s_hub->async_view_authentication_closed(id, request, user ? Optional<Utf16String> { utf16(user) } : Optional<Utf16String> {}, utf16(password));
+    Questions<Optional<Utf16String>, Utf16String>::the().answer(id, user ? Optional<Utf16String> { utf16(user) } : Optional<Utf16String> {}, utf16(password));
 }
-void gb_answer_files(uint64_t id, uint64_t picker, char const* const* paths, size_t count)
+void gb_answer_files(uint64_t id, char const* const* paths, size_t count)
 {
-    HUB_OR_RETURN();
     Vector<Web::HTML::SelectedFile> files;
     for (size_t i = 0; i < count; ++i) {
         auto file = WebView::create_selected_file(str(paths[i]));
@@ -1757,40 +1828,36 @@ void gb_answer_files(uint64_t id, uint64_t picker, char const* const* paths, siz
         else
             files.append(file.release_value());
     }
-    s_hub->async_view_file_picker_closed(id, picker, move(files));
+    Questions<Vector<Web::HTML::SelectedFile>>::the().answer(id, files);
 }
 void gb_answer_color(uint64_t id, uint64_t picker, bool picked, uint32_t argb)
 {
     HUB_OR_RETURN();
     s_hub->async_view_color_picker_update(id, picker, picked ? Optional<Color> { Color::from_bgra(argb) } : Optional<Color> {}, Web::HTML::ColorPickerUpdateState::Closed);
 }
-void gb_answer_date(uint64_t id, uint64_t picker, char const* value)
+void gb_answer_select(uint64_t id, uint64_t shown, int64_t item)
 {
-    HUB_OR_RETURN();
-    s_hub->async_view_date_picker_closed(id, picker, value ? Optional<Utf16String> { utf16(value) } : Optional<Utf16String> {});
+    // A list that was replaced closes too, which is no answer.
+    auto current = choices().get(id);
+    if (!current.has_value() || current->shown != shown)
+        return;
+    choices().remove(id);
+    Questions<Optional<u32>>::the().answer(current->question, item < 0 ? Optional<u32> {} : Optional<u32> { static_cast<u32>(item) });
 }
-void gb_answer_select(uint64_t id, uint64_t request, int64_t item)
+void gb_answer_download_path(uint64_t id, char const* path)
 {
-    HUB_OR_RETURN();
-    s_hub->async_view_select_dropdown_closed(id, request, item < 0 ? Optional<u32> {} : Optional<u32> { static_cast<u32>(item) });
+    Questions<Optional<ByteString>>::the().answer(id, path ? Optional<ByteString> { str(path) } : Optional<ByteString> {});
 }
-void gb_answer_download_path(uint64_t request, char const* path)
+void gb_answer_clipboard_text(uint64_t id, char const* text)
 {
-    HUB_OR_RETURN();
-    s_hub->async_answer_download_path(request, path ? Optional<ByteString> { str(path) } : Optional<ByteString> {});
+    Questions<Utf16String>::the().answer(id, utf16(text));
 }
-void gb_answer_clipboard_text(uint64_t request, char const* text)
+void gb_answer_clipboard_item(uint64_t id, char const* const* types, uint8_t const* const* data, size_t const* sizes, size_t count)
 {
-    HUB_OR_RETURN();
-    s_hub->async_answer_clipboard_text(request, utf16(text));
-}
-void gb_answer_clipboard_item(uint64_t request, char const* const* types, uint8_t const* const* data, size_t const* sizes, size_t count)
-{
-    HUB_OR_RETURN();
     Web::Clipboard::SystemClipboardItem item;
     for (size_t i = 0; i < count; ++i)
         item.system_clipboard_representations.append({ utf8(types[i]), ByteString { reinterpret_cast<char const*>(data[i]), sizes[i] } });
-    s_hub->async_answer_clipboard_item(request, item);
+    Questions<Web::Clipboard::SystemClipboardItem>::the().answer(id, item);
 }
 void gb_notification_result(uint64_t id, int32_t what)
 {
@@ -1816,7 +1883,11 @@ void gb_download_control(uint64_t id, int32_t what)
 void gb_fetch_suggestions(uint64_t id, char const* engine, char const* query, bool is_private)
 {
     HUB_OR_RETURN();
-    s_hub->async_fetch_search_suggestions(id, utf8(engine), utf8(query), is_private ? WebView::IsPrivate::Yes : WebView::IsPrivate::No);
+    s_hub->async_fetch_search_suggestions(utf8(engine), utf8(query), is_private ? WebView::IsPrivate::Yes : WebView::IsPrivate::No,
+        [id](IPC::ReplyOr<Hub::RequestResponse> response) {
+            if (!response.is_error())
+                Event(GB_EVENT_SEARCH_SUGGESTIONS).id(id).s1(move(response.value().body)).send();
+        });
 }
 void gb_frame_release(uint64_t token)
 {
@@ -1845,10 +1916,9 @@ void gb_report_window(GbWindow const* window)
     s_hub->async_window_did_report(move(report));
 }
 
-void gb_window_request_done(uint64_t request, char const* error, uint64_t window)
+void gb_window_request_done(uint64_t id, char const* error, uint64_t window)
 {
-    HUB_OR_RETURN();
-    s_hub->async_window_request_done(request, error ? Optional<String> { utf8(error) } : Optional<String> {}, window ? Optional<u64> { window } : Optional<u64> {});
+    Questions<Optional<String>, Optional<u64>>::the().answer(id, error ? Optional<String> { utf8(error) } : Optional<String> {}, window ? Optional<u64> { window } : Optional<u64> {});
 }
 void gb_set_shortcuts(char const* shortcuts)
 {
@@ -1862,14 +1932,6 @@ void gb_install_extension(char const* path)
 {
     HUB_OR_RETURN();
     s_hub->async_install_extension_from_file(ByteString { path, strlen(path) });
-}
-void gb_answer_extension(uint64_t prompt, bool installs, bool accepted)
-{
-    HUB_OR_RETURN();
-    if (installs)
-        s_hub->async_answer_extension_install(prompt, accepted);
-    else
-        s_hub->async_answer_extension_permission_prompt(prompt, accepted);
 }
 void gb_extension_pin(char const* extension, bool pinned)
 {
@@ -1899,7 +1961,7 @@ char* gb_extension_menu(uint64_t id)
 char* gb_extension_button_menu(uint64_t id, char const* extension)
 {
     HUB_OR_RETURN(strdup("[]"));
-    return strdup(menus_json(s_hub->extension_button_menu_items(id, utf8(extension))).characters());
+    return strdup(menus_json(s_hub->extension_button_menu_items(id, s_next_question++, utf8(extension))).characters());
 }
 void gb_extension_menu_click(uint64_t id, uint64_t item)
 {
