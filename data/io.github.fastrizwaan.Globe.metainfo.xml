@@ -89,6 +89,19 @@
     <control>touch</control>
   </supports>
   <releases>
+    <release version="0.10.0" date="2026-12-31">
+      <description>
+        <ul>
+          <li>Videos can play in a small window of their own (Picture in Picture), from their menu or by their page</li>
+          <li>The media controls and media keys of the desktop work with what plays in pages</li>
+          <li>What you type in pages is checked for spelling, with corrections in the menu. Preferences can turn it off</li>
+          <li>Files can be dragged onto pages, and open when they are dropped on the tabs or the start page</li>
+          <li>Games in pages can hold the mouse, on Wayland, and use gamepads. For these, the flatpak now has access to input devices</li>
+          <li>Pages can ask for your location, and the screen stays on during videos</li>
+          <li>The menu of a page can open an image in the same tab, and copy a link to the selected text</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.9.1" date="2026-12-31">
       <description>
         <ul>
