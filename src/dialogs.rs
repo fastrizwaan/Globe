@@ -382,7 +382,12 @@ pub fn context_menu(tab: &Tab, event: Event) {
         }
         menu.append_section(None, &more);
         if has(engine::MENU_VIDEO) {
-            section(vec![("video-fullscreen", if has(engine::MENU_FILLS_SCREEN) { "Exit _Fullscreen" } else { "_Fullscreen" }, true, turn(4))]);
+            let mut windows: Vec<(&str, &str, bool, Box<dyn Fn()>)> = Vec::new();
+            if has(engine::MENU_IS_PICTURE) || has(engine::MENU_CAN_BE_PICTURE) {
+                windows.push(("picture", if has(engine::MENU_IS_PICTURE) { "Exit Pict_ure in Picture" } else { "Pict_ure in Picture" }, true, turn(5)));
+            }
+            windows.push(("video-fullscreen", if has(engine::MENU_FILLS_SCREEN) { "Exit _Fullscreen" } else { "_Fullscreen" }, true, turn(4)));
+            section(windows);
         }
         if let Some(source) = event.s2.as_deref() {
             let (open_label, here_label, save_label, copy_label) = if has(engine::MENU_VIDEO) {

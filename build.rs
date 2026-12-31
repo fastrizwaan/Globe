@@ -41,7 +41,21 @@ fn main() {
         flags.push(format!("-I{}", path.display()));
     }
 
+    // GTK keeps these parts of Wayland to itself.
+    let mut protocols = Vec::new();
+    let folder = pkg_config::get_variable("wayland-protocols", "pkgdatadir").expect("wayland-protocols is needed");
+    for name in ["pointer-constraints", "relative-pointer"] {
+        let protocol = format!("{folder}/unstable/{name}/{name}-unstable-v1.xml");
+        for (what, ending) in [("client-header", "h"), ("private-code", "c")] {
+            let made = out.join(name).with_extension(ending);
+            assert!(Command::new("wayland-scanner").arg(what).arg(&protocol).arg(&made).status().expect("wayland-scanner is needed").success());
+        }
+        protocols.push(out.join(name).with_extension("c"));
+    }
+    flags.push(format!("-I{}", out.display()));
+
     let sources = [
+        root.join("bridge/pointer_lock.cpp"),
         root.join("bridge/bridge.cpp"),
         root.join("bridge/event_loop.cpp"),
         generated.join("Services/Hub/HubClientEndpoint.cpp"),
@@ -54,12 +68,19 @@ fn main() {
         command.args(&flags).arg("-c").arg(&source).arg("-o").arg(&object);
         (object, thread::spawn(move || command.status().expect("clang++ is needed").success()))
     }).collect();
+    let c_compiler = env::var("CC").unwrap_or_else(|_| "clang".into());
+    let protocols: Vec<_> = protocols.into_iter().map(|source| {
+        let object = source.with_extension("o");
+        assert!(Command::new(&c_compiler).args(["-O2", "-fPIC", "-c"]).arg(&source).arg("-o").arg(&object).status().expect("clang is needed").success());
+        object
+    }).collect();
     let mut archive = Command::new("ar");
     archive.arg("crs").arg(out.join("libglobe_bridge.a"));
     for (object, job) in jobs {
         assert!(job.join().unwrap(), "compiling the bridge failed");
         archive.arg(object);
     }
+    archive.args(protocols);
     assert!(archive.status().unwrap().success());
 
     println!("cargo:rustc-link-search=native={}", out.display());
@@ -69,6 +90,7 @@ fn main() {
         println!("cargo:rustc-link-lib=dylib=lagom-{library}");
     }
     println!("cargo:rustc-link-lib=dylib=curl");
+    println!("cargo:rustc-link-lib=dylib=wayland-client");
     println!("cargo:rustc-link-lib=dylib=stdc++");
     println!("cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN/../lib,-rpath,$ORIGIN/../../engine/lib,--allow-shlib-undefined");
 }

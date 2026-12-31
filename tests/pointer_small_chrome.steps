@@ -1,0 +1,13 @@
+# A video in a small window of its own
+wait 4
+click 100 407
+wait 2
+shot small
+move 600 400
+wait 0.7
+shot hover
+drag 600 400 900 600
+wait 0.7
+shot moved
+click 1025 540
+wait 1

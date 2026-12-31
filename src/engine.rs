@@ -37,6 +37,7 @@ kinds! {
     ExtensionIcon Extensions ExtensionShortcuts PopupOpen PopupResize PopupShow PopupClose ExtensionPrompt ExtensionPromptClose
     ExtensionNotice ChooseExtension WindowRequest NothingToScroll
     MediaArt Media Awake DropUnused Highlight
+    PictureOpen PictureHide PictureSize PictureClose PictureControl PicturePress PointerLock
 }
 
 pub const LOADING: i64 = 1;
@@ -63,6 +64,8 @@ pub const MENU_LOOPS: i64 = 8192;
 pub const MENU_FILLS_SCREEN: i64 = 16384;
 pub const MENU_SPEED: i64 = 32768;
 pub const MENU_HIGHLIGHT: i64 = 65536;
+pub const MENU_IS_PICTURE: i64 = 131072;
+pub const MENU_CAN_BE_PICTURE: i64 = 262144;
 
 #[derive(Debug)]
 pub struct Event {

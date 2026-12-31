@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The application: it starts the engine, and hands the engine's events to the tabs and windows.
-use crate::{APP_ID, closed, dialogs, downloads, engine::{self, Event, Kind}, extensions, ffi, media_controls, preferences, shortcuts, start_page, store, tab::Tab, tab_drag, theme, window::Window};
+use crate::{APP_ID, closed, dialogs, downloads, engine::{self, Event, Kind}, extensions, ffi, media_controls, picture, preferences, shortcuts, start_page, store, tab::Tab, tab_drag, theme, window::Window};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::{cell::{Cell, RefCell}, path::PathBuf};
@@ -100,6 +100,7 @@ pub fn run() -> glib::ExitCode {
     });
     app.connect_shutdown(|_| {
         media_controls::stop();
+        picture::close_all();
         TABS.take();
         WINDOWS.take();
         engine::shutdown();
@@ -561,14 +562,20 @@ fn handle(event: Event) {
         Kind::SearchSuggestions => return windows().iter().for_each(|window| window.location.answered(event.id, event.text())),
         Kind::MediaArt => return media_controls::art_arrived(event),
         Kind::Media => return media_controls::update(event),
+        Kind::PictureOpen => return picture::open(event),
+        Kind::PictureHide => return picture::hide(event),
+        Kind::PictureSize => return picture::reshape(event),
+        Kind::PictureClose => return picture::close(event),
+        Kind::PictureControl => return picture::control(event),
+        Kind::PicturePress => return picture::pressed(event),
         Kind::Unknown => return,
         _ => {}
     }
     // A tab can close while events for it are still on their way.
     let Some(tab) = tab_with_view(event.view) else {
-        if let Some(tab) = extensions::popup_tab(event.view) {
+        if let Some(tab) = extensions::popup_tab(event.view).or_else(|| picture::tab(event.view)) {
             match event.kind {
-                Kind::Close => extensions::dismiss_popup(),
+                Kind::Close => if extensions::popup_tab(event.view).is_some() { extensions::dismiss_popup() },
                 Kind::Visit | Kind::VisitTitle | Kind::Favicon | Kind::Activate | Kind::Fullscreen | Kind::FindResult | Kind::Discard => {}
                 _ => tab.handle(event),
             }

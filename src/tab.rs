@@ -33,7 +33,7 @@ pub struct Inner {
     /// The engine has closed the page, or did not answer when asked to.
     pub closed: Cell<bool>,
     pub close_requested: Cell<Option<std::time::Instant>>,
-    stack: gtk::Stack,
+    pub stack: gtk::Stack,
     crash: adw::StatusPage,
     link: gtk::Label,
     /// A page that only loads once the tab is shown.
@@ -338,7 +338,8 @@ impl Tab {
             // Since the engine said so, the tab may have been shown.
             Kind::FrameRetired if !self.page.is_mapped() => self.page.shrink_frame(),
             Kind::FrameRetired => {}
-            Kind::Cursor => self.page.set_cursor_from_name(event.s1.as_deref()),
+            Kind::Cursor => self.page.set_page_cursor(event.s1),
+            Kind::PointerLock => if event.a != 0 { self.page.hold_pointer() } else { self.page.let_pointer_go() },
             Kind::Tooltip => self.page.set_tooltip_text(event.s1.as_deref()),
             Kind::NothingToScroll => {
                 let back = event.a < 0;

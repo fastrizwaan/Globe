@@ -2,7 +2,7 @@
 """Drives Globe on a private headless GNOME display, with real input and screenshots.
 
 usage: desktop.py <output folder> <steps file> [globe arguments...]
-Steps, one per line: wait S | move X Y | click X Y [button] | drag X Y X Y | fling X Y X Y steps S | text ... | key accel | scroll N | flick N [rest] | sideways N [rest] [stay] | fingers X,Y*N ... | tap X Y | swipe X Y X Y [rest] | pinch X Y | shot name | size W H | sh command
+Steps, one per line: wait S | move X Y | click X Y [button] | nudge DX DY[*N] | drag X Y X Y | fling X Y X Y steps S | text ... | key accel | scroll N | flick N [rest] | sideways N [rest] [stay] | fingers X,Y*N ... | tap X Y | swipe X Y X Y [rest] | pinch X Y | shot name | size W H | sh command
 """
 import os, re, subprocess, sys, time
 import gi
@@ -92,6 +92,9 @@ try:
             if cmd == 'click':
                 b = int(p[2], 0) if len(p) > 2 else 0x110
                 rdcall('NotifyPointerButton', '(ib)', b, True); time.sleep(.05); rdcall('NotifyPointerButton', '(ib)', b, False); time.sleep(.1)
+        elif cmd == 'nudge': # the mouse, by some way: 10 -5*20
+            p = rest.replace('*', ' ').split() + [1]
+            for i in range(int(p[2])): rdcall('NotifyPointerMotionRelative', '(dd)', float(p[0]), float(p[1])); time.sleep(.016)
         elif cmd == 'flick': # two fingers on a touchpad, which go some way in 8 steps, and may rest before they leave it
             p = [float(v) for v in rest.split()] + [0]
             for i in range(8): rdcall('NotifyPointerAxis', '(ddu)', 0., p[0] / 8, 4); time.sleep(.012)

@@ -69,6 +69,32 @@ impl Drop for Awake {
     }
 }
 
+thread_local!(
+    /// The page that has the mouse for itself, as games do.
+    static HOLDER: glib::WeakRef<PageView> = glib::WeakRef::new();
+);
+fn holder() -> Option<PageView> {
+    HOLDER.with(glib::WeakRef::upgrade)
+}
+extern "C" fn pointer_held() {
+    if let Some(page) = holder() {
+        unsafe { ffi::gb_view_has_pointer(page.view()) };
+        crate::app::toast(&page, "Press Esc to show your mouse");
+    }
+}
+extern "C" fn pointer_moved(dx: f64, dy: f64) {
+    let Some(page) = holder().filter(|page| page.view() != 0) else { return };
+    let (scale, (x, y)) = (page.scale(), page.imp().pointer.get());
+    let state = page.display().default_seat().and_then(|seat| seat.keyboard()).map_or(gdk::ModifierType::empty(), |keyboard| keyboard.modifier_state());
+    unsafe { ffi::gb_view_mouse_by(page.view(), x * scale, y * scale, dx * scale, dy * scale, page.imp().buttons.get(), modifiers(state)) };
+}
+/// The desktop took the mouse back, as it does when the window is left.
+extern "C" fn pointer_freed() {
+    glib::idle_add_local_once(|| if let Some(page) = holder() {
+        page.take_pointer_back();
+    });
+}
+
 mod imp {
     use super::*;
 
@@ -126,6 +152,8 @@ mod imp {
         pub dragged: RefCell<Option<gdk::FileList>>,
         /// Those that were dropped last, until the page made use of them.
         pub dropped: RefCell<Option<(u64, gdk::FileList)>>,
+        /// What the page wants the mouse to look like.
+        pub cursor: RefCell<Option<String>>,
     }
 
     #[glib::object_subclass]
@@ -403,6 +431,7 @@ impl PageView {
         self.stop_glide();
         self.imp().hold.take();
         self.set_awake(false);
+        self.let_pointer_go();
         self.imp().dragged.take();
         let view = self.imp().view.replace(0);
         self.imp().frame.replace(None);
@@ -899,6 +928,53 @@ impl PageView {
         }
     }
 
+    pub fn set_page_cursor(&self, name: Option<String>) {
+        if !self.holds_pointer() {
+            self.set_cursor_from_name(name.as_deref());
+        }
+        self.imp().cursor.replace(name);
+    }
+
+    fn holds_pointer(&self) -> bool {
+        holder().as_ref() == Some(self)
+    }
+    /// The page wants the mouse for itself.
+    pub fn hold_pointer(&self) {
+        let imp = self.imp();
+        let (x, y) = imp.pointer.get();
+        let surface = self.native().and_then(|native| native.surface()).filter(|_| self.has_focus() && self.contains(x, y));
+        let device = self.display().default_seat().and_then(|seat| seat.pointer());
+        let held = surface.zip(device).is_some_and(|(surface, device)| unsafe {
+            ffi::gb_pointer_hold(surface.as_ptr() as *mut _, device.as_ptr() as *mut _, pointer_held, pointer_moved, pointer_freed)
+        });
+        if !held {
+            return unsafe { ffi::gb_view_exit_pointer_lock(self.view()) };
+        }
+        HOLDER.with(|holder| holder.set(Some(self)));
+        self.set_tooltip_text(None);
+        self.set_cursor_from_name(Some("none"));
+    }
+    pub fn let_pointer_go(&self) {
+        if self.holds_pointer() {
+            HOLDER.with(|holder| holder.set(None));
+            unsafe { ffi::gb_pointer_let_go() };
+            self.set_cursor_from_name(self.imp().cursor.borrow().as_deref());
+        }
+    }
+    /// Without the page having asked for it.
+    fn take_pointer_back(&self) {
+        if self.holds_pointer() {
+            self.let_pointer_go();
+            unsafe { ffi::gb_view_exit_pointer_lock(self.view()) };
+        }
+    }
+
+    /// The page does not get the end of a press, as something else has it now.
+    pub fn cancel_press(&self) {
+        self.imp().buttons.set(0);
+        self.send_mouse(4, 0, gdk::ModifierType::empty(), 0);
+    }
+
     pub fn set_awake(&self, on: bool) {
         let imp = self.imp();
         if !on {
@@ -1204,7 +1280,8 @@ impl PageView {
 
         let keys = gtk::EventControllerKey::new();
         keys.connect_key_pressed(glib::clone!(#[weak(rename_to = widget)] self, #[upgrade_or] glib::Propagation::Proceed, move |controller, key, code, state| {
-            if key == gdk::Key::Escape && widget.imp().fills_screen.get() {
+            // The engine then gives the mouse back.
+            if key == gdk::Key::Escape && widget.imp().fills_screen.get() && !widget.holds_pointer() {
                 let _ = widget.activate_action("win.leave-fullscreen", None);
                 return glib::Propagation::Stop;
             }
@@ -1245,6 +1322,9 @@ impl PageView {
         let imp = self.imp();
         if imp.view.get() == 0 {
             return;
+        }
+        if !focused {
+            self.take_pointer_back();
         }
         imp.pressed.borrow_mut().clear();
         if let Some(im) = &*imp.im.borrow() {

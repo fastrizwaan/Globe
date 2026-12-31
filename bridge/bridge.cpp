@@ -78,6 +78,8 @@ struct View {
     u64 page_id { 0 };
     bool is_private { false };
     bool visible { false };
+    bool is_picture { false };
+    bool has_pointer { false };
     double scale { 1 };
     Optional<Web::HTML::PreparedNavigationDescriptor> menu_link;
     Optional<Web::HTML::PreparedNavigationDescriptor> menu_media;
@@ -193,6 +195,7 @@ Hub::UIInfo ui_info()
     info.browser_shortcuts = browser_shortcuts();
     info.interface_color_scheme = s_dark ? Web::CSS::PreferredColorScheme::Dark : Web::CSS::PreferredColorScheme::Light;
     info.supports_selection_clipboard = true;
+    info.supports_picture_in_picture = true;
     info.has_location_source = Core::GeolocationProvider::is_available();
     info.supports_private_browsing_windows = true;
     info.supports_client_side_window_decorations = true;
@@ -588,6 +591,8 @@ public:
     }
     virtual void view_finish_handling_mouse_event(u64 id, u64, Web::MouseEvent event, Web::EventResult result) override
     {
+        if (auto* view = find(id); view && view->is_picture && event.type == Web::MouseEvent::Type::MouseDown)
+            Event(GB_EVENT_PICTURE_PRESS, id).nums(result == Web::EventResult::Cancelled).send();
         if (result == Web::EventResult::NothingToScroll && event.wheel_delta_x != 0)
             Event(GB_EVENT_NOTHING_TO_SCROLL, id).nums(event.wheel_delta_x < 0 ? -1 : 1).send();
     }
@@ -692,6 +697,8 @@ public:
             flags |= media.has_user_agent_controls ? GB_MENU_CONTROLS : 0;
             flags |= media.is_looping ? GB_MENU_LOOPS : 0;
             flags |= media.is_fullscreen ? GB_MENU_FILLS_SCREEN : 0;
+            flags |= media.is_picture_in_picture ? GB_MENU_IS_PICTURE : 0;
+            flags |= media.can_enter_picture_in_picture ? GB_MENU_CAN_BE_PICTURE : 0;
             if (media.playback_rate.has_value()) {
                 flags |= GB_MENU_SPEED;
                 event.x(*media.playback_rate);
@@ -723,6 +730,23 @@ public:
     virtual void view_screen_wake_lock_state_changed(u64 id, Web::ScreenWakeLockState state) override
     {
         Event(GB_EVENT_AWAKE, id).nums(state == Web::ScreenWakeLockState::Acquired).send();
+    }
+
+    virtual void view_pointer_lock_change(u64 id, bool locked, String) override
+    {
+        if (auto* view = find(id))
+            view->has_pointer = locked;
+        Event(GB_EVENT_POINTER_LOCK, id).nums(locked).send();
+    }
+
+    // ^HubClient: Picture in Picture
+    virtual void pip_open(u64 id, u64 owner, Gfx::IntSize video) override { Event(GB_EVENT_PICTURE_OPEN, owner).id(id).nums(video.width(), video.height()).send(); }
+    virtual void pip_hide(u64 id) override { Event(GB_EVENT_PICTURE_HIDE, id).send(); }
+    virtual void pip_set_video_size(u64 id, Gfx::IntSize video) override { Event(GB_EVENT_PICTURE_SIZE, id).nums(video.width(), video.height()).send(); }
+    virtual void pip_close(u64 id) override { Event(GB_EVENT_PICTURE_CLOSE, id).send(); }
+    virtual void view_picture_in_picture_control_activated(u64 id, Compositing::PictureInPictureControl control) override
+    {
+        Event(GB_EVENT_PICTURE_CONTROL, id).nums(control == Compositing::PictureInPictureControl::BackToTab).send();
     }
 
     // ^HubClient: media that plays
@@ -1452,7 +1476,7 @@ void gb_view_menu_media(uint64_t id, GbMedia what)
 {
     HUB_OR_RETURN();
     using Action = WebView::ContextMenuMediaAction;
-    static constexpr Action actions[] = { Action::TogglePlay, Action::ToggleMute, Action::ToggleControls, Action::ToggleLoop, Action::ToggleFullscreen };
+    static constexpr Action actions[] = { Action::TogglePlay, Action::ToggleMute, Action::ToggleControls, Action::ToggleLoop, Action::ToggleFullscreen, Action::TogglePictureInPicture };
     s_hub->async_view_do_context_menu_media_action(id, actions[what]);
 }
 void gb_view_menu_media_speed(uint64_t id, double speed)
@@ -1495,9 +1519,15 @@ static u64 s_next_input_id = 1ull << 32;
 void gb_view_mouse(uint64_t id, int32_t type, double x, double y, uint32_t button, uint32_t buttons, uint32_t modifiers, int32_t clicks)
 {
     HUB_OR_RETURN();
-    static constexpr Web::MouseEvent::Type types[] = { Web::MouseEvent::Type::MouseDown, Web::MouseEvent::Type::MouseUp, Web::MouseEvent::Type::MouseMove, Web::MouseEvent::Type::MouseLeave };
+    static constexpr Web::MouseEvent::Type types[] = { Web::MouseEvent::Type::MouseDown, Web::MouseEvent::Type::MouseUp, Web::MouseEvent::Type::MouseMove, Web::MouseEvent::Type::MouseLeave, Web::MouseEvent::Type::MouseCancel };
     Web::MouseEvent event {};
-    event.type = types[type & 3];
+    event.type = types[clamp(type, 0, 4)];
+    if (auto* view = find(id); view && view->has_pointer) {
+        // It does not go anywhere, whatever GTK says.
+        if (event.type == Web::MouseEvent::Type::MouseMove || event.type == Web::MouseEvent::Type::MouseLeave)
+            return;
+        event.locked_pointer_movement = Gfx::FloatPoint {};
+    }
     event.position = { static_cast<int>(x), static_cast<int>(y) };
     event.screen_position = event.position;
     event.button = static_cast<Web::UIEvents::MouseButton>(button);
@@ -1505,6 +1535,31 @@ void gb_view_mouse(uint64_t id, int32_t type, double x, double y, uint32_t butto
     event.modifiers = key_modifiers(modifiers);
     event.click_count = clicks;
     s_hub->async_view_enqueue_mouse_event(id, s_next_input_id++, event);
+}
+void gb_view_mouse_by(uint64_t id, double x, double y, double dx, double dy, uint32_t buttons, uint32_t modifiers)
+{
+    HUB_OR_RETURN();
+    Web::MouseEvent event {};
+    event.type = Web::MouseEvent::Type::MouseMove;
+    event.position = { static_cast<int>(x), static_cast<int>(y) };
+    event.screen_position = event.position;
+    event.buttons = static_cast<Web::UIEvents::MouseButton>(buttons);
+    event.modifiers = key_modifiers(modifiers);
+    event.locked_pointer_movement = Gfx::FloatPoint { static_cast<float>(dx), static_cast<float>(dy) };
+    s_hub->async_view_enqueue_mouse_event(id, s_next_input_id++, event);
+}
+void gb_view_has_pointer(uint64_t id)
+{
+    HUB_OR_RETURN();
+    s_hub->async_view_did_capture_pointer(id);
+}
+void gb_view_exit_pointer_lock(uint64_t id)
+{
+    HUB_OR_RETURN();
+    // The mouse is free at once, and the page hears of it later.
+    if (auto* view = find(id))
+        view->has_pointer = false;
+    s_hub->async_view_exit_pointer_lock(id);
 }
 void gb_view_scroll(uint64_t id, double x, double y, double dx, double dy, bool precise, int32_t phase, uint32_t modifiers)
 {
@@ -1520,6 +1575,8 @@ void gb_view_scroll(uint64_t id, double x, double y, double dx, double dy, bool 
     event.wheel_tick_120ths_x = Web::wheel_tick_120ths_from_pixel_delta(dx, event.wheel_delta_precision);
     event.wheel_tick_120ths_y = Web::wheel_tick_120ths_from_pixel_delta(dy, event.wheel_delta_precision);
     event.scroll_gesture_phase = static_cast<Web::ScrollGesturePhase>(phase);
+    if (auto* view = find(id); view && view->has_pointer)
+        event.locked_pointer_movement = Gfx::FloatPoint {};
     s_hub->async_view_enqueue_mouse_event(id, s_next_input_id++, event);
 }
 uint64_t gb_view_drag(uint64_t id, int32_t type, double x, double y, uint32_t modifiers, char const* paths)
@@ -1798,6 +1855,26 @@ void gb_popup_adopt(uint64_t id, bool is_private, double scale)
     s_hub->adopt(id, s_hub->view_description(id), is_private, scale);
     s_hub->async_view_set_system_theme(id, system_theme());
     s_hub->async_view_set_page_background_color_to_system_canvas(id, s_websites_dark);
+}
+void gb_picture_adopt(uint64_t id, bool is_private, double scale)
+{
+    HUB_OR_RETURN();
+    s_hub->adopt(id, s_hub->view_description(id), is_private, scale);
+    find(id)->is_picture = true;
+    s_hub->async_view_set_system_theme(id, system_theme());
+    // The page may be slower than the window as that gets another size.
+    s_hub->async_view_set_scales_frames_to_fit(id, true);
+    s_hub->async_view_enable_picture_in_picture_controls(id);
+}
+void gb_picture_resized(uint64_t id, int32_t width, int32_t height)
+{
+    HUB_OR_RETURN();
+    s_hub->async_pip_did_resize(id, { width, height });
+}
+void gb_picture_closed(uint64_t id, bool goes_on)
+{
+    HUB_OR_RETURN();
+    s_hub->async_pip_did_close(id, goes_on);
 }
 void gb_popup_shown(uint64_t id)
 {

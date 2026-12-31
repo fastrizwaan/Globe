@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Pointer</title>
+<style>body { margin: 0; font: 20px sans-serif } #game { width: 600px; height: 300px; background: #cdc } #small { display: block; width: 200px; height: 40px } video { vertical-align: top }</style>
+<div id="game">Click to play</div>
+<button id="small">Small window</button>
+<video id="film" src="sound.webm" loop muted width="300" height="169"></video>
+<script>
+const log = text => fetch('/log?' + encodeURIComponent(text));
+let x = 0, y = 0, places = new Set, timer;
+game.onclick = () => document.pointerLockElement || game.requestPointerLock();
+document.onpointerlockchange = () => { log(document.pointerLockElement ? 'has the mouse' : 'gave the mouse back'); x = y = 0; places.clear(); };
+document.onpointerlockerror = () => log('no mouse');
+document.onmousemove = event => {
+    if (!document.pointerLockElement) return;
+    x += event.movementX; y += event.movementY; places.add(`${event.clientX},${event.clientY}`);
+    clearTimeout(timer); timer = setTimeout(() => log(`moved by ${Math.round(x)} ${Math.round(y)} at ${places.size} place`), 200);
+};
+document.onmousedown = event => document.pointerLockElement && log('shot with ' + event.button);
+small.onclick = async () => { await film.play(); film.requestPictureInPicture().catch(error => log(error)); };
+film.onenterpictureinpicture = event => { log('small window'); event.pictureInPictureWindow.onresize = event => log('resized'); };
+film.onleavepictureinpicture = () => setTimeout(() => log('small window gone, video ' + (film.paused ? 'paused' : 'plays')), 200);
+</script>

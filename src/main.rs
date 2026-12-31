@@ -15,6 +15,7 @@ mod location;
 mod media_controls;
 mod menu;
 mod page_view;
+mod picture;
 mod preferences;
 mod relay;
 mod shortcut_editor;

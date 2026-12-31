@@ -5,7 +5,7 @@ here=$(dirname "$(realpath "$0")"); out=$(realpath -m "$1") failed=0
 export GLOBE=$2
 mkdir -p "$out/steps"
 # A software renderer needs more time at the start.
-for name in dialogs input narrow_touch flick_touch flick_scaled_touch flick_pad flick_wheel forget tabs agent_phone shortcuts extension extension_windows slider_chrome media_chrome desktop_chrome; do sed '0,/^wait .*/s//wait 12/' "$here/$name.steps" > "$out/steps/$name.steps"; done
+for name in dialogs input narrow_touch flick_touch flick_scaled_touch flick_pad flick_wheel forget tabs agent_phone shortcuts extension extension_windows slider_chrome media_chrome desktop_chrome pointer_chrome pointer_small_chrome; do sed '0,/^wait .*/s//wait 12/' "$here/$name.steps" > "$out/steps/$name.steps"; done
 expect() { # <scenario> <line>...
   name=$1; shift
   for line; do
@@ -31,6 +31,8 @@ try() {
       extension_windows) expect extension_windows 'page: activate: m\*\[second\* index\]' 'page: pin: m\*\[index\^ second\*\]' 'page: tear off: m\[index\*\] n\[select\*\] m\*\[second\*\]' 'page: close: m\*\[index\*\]' 'the app is still running';;
       slider_chrome) expect slider_chrome 'page: slid to 100 buttons 0' 'page: menu' 'page: slid to 300 buttons 0' 'page: slid to 200 buttons 0' 'the app is still running';;
       desktop_chrome) expect desktop_chrome 'page: film plays' 'page: film paused' ".*'PlaybackStatus': <'Playing'>" ".*'xesam:title': <'A Song'>" ".*'mpris:artUrl': <'file://" 'page: audio plays' 'page: audio paused' 'page: next track' 'page: at 12.5 77.25' 'page: files enter Files' 'page: dropped dragged.html: hello' 'page: file opened' 'the app is still running';;
+      pointer_chrome) expect pointer_chrome 'page: has the mouse' 'page: moved by 500 -200 at 1 place' 'page: shot with 0' 'page: gave the mouse back' 'the app is still running';;
+      pointer_small_chrome) expect pointer_small_chrome 'page: small window$' 'page: small window gone, video plays' 'the app is still running';;
       media_chrome) expect media_chrome 'page: video paused muted loop true controls false speed 1$' 'page: video paused loud loop true controls false' 'page: video paused loud loop true controls true' 'page: video paused loud loop false controls true speed 1$' 'page: video paused loud loop false controls true speed (1\.|2)' 'the app is still running';;
       tabs) expect tabs 'the app exited with 0';;
     esac
@@ -46,6 +48,7 @@ try "$out/steps/forget.steps" "$out/steps/agent_phone.steps"
 try "$out/steps/shortcuts.steps" "$out/steps/extension.steps"
 try "$out/steps/extension_windows.steps" "$out/steps/slider_chrome.steps"
 try "$out/steps/media_chrome.steps" "$out/steps/desktop_chrome.steps"
+try "$out/steps/pointer_chrome.steps" "$out/steps/pointer_small_chrome.steps"
 if [ $failed = 1 ]; then
   echo "Once more:$bad"; again=$(printf '%s\n' $bad | sort -u); failed=0
   for name in $again; do try "$out/steps/$name.steps"; done

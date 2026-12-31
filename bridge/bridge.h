@@ -80,6 +80,13 @@ typedef enum {
     GB_EVENT_AWAKE,            /* a whether the page wants the screen to stay on */
     GB_EVENT_DROP_UNUSED,      /* id of the drop, of which the page made no use */
     GB_EVENT_HIGHLIGHT,        /* s1 the link to the text of the last context menu, if there can be one */
+    GB_EVENT_PICTURE_OPEN,     /* id the view of a window for a video of this view, a/b the size of the video */
+    GB_EVENT_PICTURE_HIDE,
+    GB_EVENT_PICTURE_SIZE,     /* a/b the size of the video */
+    GB_EVENT_PICTURE_CLOSE,    /* the window has to go, and its view with it */
+    GB_EVENT_PICTURE_CONTROL,  /* a 1 back to the page of the video, 0 close */
+    GB_EVENT_PICTURE_PRESS,    /* a whether the page keeps the press that it got last to itself */
+    GB_EVENT_POINTER_LOCK,     /* a whether the page has the mouse for itself */
 } GbEventKind;
 
 enum { GB_STATE_LOADING = 1, GB_STATE_BACK = 2, GB_STATE_FORWARD = 4, GB_STATE_CRASHED = 8, GB_STATE_AUDIO = 16, GB_STATE_MUTED = 32 };
@@ -89,7 +96,8 @@ enum { GB_MENU_EDITABLE = 1, GB_MENU_IMAGE_COPY = 2, GB_MENU_INSPECT = 4, GB_MEN
     GB_MENU_VIDEO = 512, GB_MENU_PLAYS = 1024, GB_MENU_MUTED = 2048, GB_MENU_CONTROLS = 4096, GB_MENU_LOOPS = 8192, GB_MENU_FILLS_SCREEN = 16384,
     GB_MENU_SPEED = 32768,
     /* A GB_EVENT_HIGHLIGHT follows. */
-    GB_MENU_HIGHLIGHT = 65536 };
+    GB_MENU_HIGHLIGHT = 65536,
+    GB_MENU_IS_PICTURE = 131072, GB_MENU_CAN_BE_PICTURE = 262144 };
 
 typedef struct {
     int32_t kind;
@@ -208,13 +216,27 @@ void gb_view_edit(uint64_t view, GbEdit);
 void gb_view_open_menu_link(uint64_t view, int32_t where);
 /* The same for its image, video or audio, and -1 for the tab itself. */
 void gb_view_open_menu_media(uint64_t view, int32_t where);
-typedef enum { GB_MEDIA_PLAY, GB_MEDIA_MUTE, GB_MEDIA_CONTROLS, GB_MEDIA_LOOP, GB_MEDIA_FULLSCREEN } GbMedia;
+typedef enum { GB_MEDIA_PLAY, GB_MEDIA_MUTE, GB_MEDIA_CONTROLS, GB_MEDIA_LOOP, GB_MEDIA_FULLSCREEN, GB_MEDIA_PICTURE } GbMedia;
 /* Turns something of the media of the last context menu on or off. */
 void gb_view_menu_media(uint64_t view, GbMedia);
 void gb_view_menu_media_speed(uint64_t view, double speed);
 void gb_view_download(uint64_t view, const char* url);
 /* Files that are dragged over the page: 0 they come, with their paths in lines, 1 they move, 2 they leave, 3 they are dropped. Returns the ID of the event. */
 uint64_t gb_view_drag(uint64_t view, int32_t type, double x, double y, uint32_t modifiers, const char* paths);
+void gb_picture_adopt(uint64_t view, bool is_private, double scale);
+void gb_picture_resized(uint64_t view, int32_t width, int32_t height);
+/* The user closed the window. The video can go on in its page. */
+void gb_picture_closed(uint64_t view, bool goes_on);
+/* While a page has the mouse for itself, its place stays the same, and only this tells how far it moved, in pixels of the screen. */
+void gb_view_mouse_by(uint64_t view, double x, double y, double dx, double dy, uint32_t buttons, uint32_t modifiers);
+/* The mouse is held, which the page waits for. */
+void gb_view_has_pointer(uint64_t view);
+void gb_view_exit_pointer_lock(uint64_t view);
+/* Holds the mouse at its place in a GdkSurface, for a GdkDevice, until it is let go, or freed by the desktop. False if that does not work here. */
+typedef void (*GbPointerMoved)(double dx, double dy);
+typedef void (*GbPointerChanged)(void);
+bool gb_pointer_hold(void* surface, void* device, GbPointerChanged held, GbPointerMoved, GbPointerChanged freed);
+void gb_pointer_let_go(void);
 /* What to do with the media that plays, by the number of the action in MediaSessionAction. The value is in seconds. */
 void gb_media_action(int32_t action, double value);
 void gb_view_find(uint64_t view, const char* text, bool match_case);
