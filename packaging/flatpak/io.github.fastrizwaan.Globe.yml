@@ -20,6 +20,10 @@ finish-args:
   - --filesystem=xdg-download:create
   # The keyring, in which the engine keeps passkeys.
   - --talk-name=org.freedesktop.secrets
+  # Bluetooth, for passkeys of a phone.
+  - --system-talk-name=org.bluez
+  # For how long nobody has used the computer, which extensions can ask.
+  - --talk-name=org.gnome.Mutter.IdleMonitor
 
 build-options:
   append-path: /usr/lib/sdk/llvm22/bin:/usr/lib/sdk/rust-stable/bin

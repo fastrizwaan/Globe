@@ -33,8 +33,8 @@ Globe is an independent project, not made or endorsed by the Ladybird Browser In
 - A blocker for ads and trackers, which you can turn on in the preferences. It does not stop the ads in YouTube videos,
   but uBlock Origin does
 - Videos in small windows of their own (Picture in Picture), media keys, gamepads, spell checking, and files that you drag onto pages
-- Passkeys, which your keyring keeps behind a PIN. Security keys and phones are not tested yet, and the Flatpak
-  has no access to them
+- Passkeys, which your keyring keeps behind a PIN. Those of a phone work as well, over Bluetooth. Security
+  keys are not tested yet, and the Flatpak needs `flatpak override --user --device=all io.github.fastrizwaan.Globe` for them
 - Screenshots of a part of a page, of what you see or of all of it, with Ctrl+Shift+S
 - Mobile websites on phones
 - A star at the end of the address for the bookmark of the page and its folder, and a magnifier for its zoom level, except in the
