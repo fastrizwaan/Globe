@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The application: it starts the engine, and hands the engine's events to the tabs and windows.
-use crate::{APP_ID, closed, dialogs, downloads, engine::{self, Event, Kind}, extensions, ffi, preferences, shortcuts, start_page, store, tab::Tab, tab_drag, theme, window::Window};
+use crate::{APP_ID, closed, dialogs, downloads, engine::{self, Event, Kind}, extensions, ffi, media_controls, preferences, shortcuts, start_page, store, tab::Tab, tab_drag, theme, window::Window};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::{cell::{Cell, RefCell}, path::PathBuf};
@@ -22,6 +22,10 @@ thread_local! {
     static STARTED: Cell<bool> = const { Cell::new(false) };
 }
 
+/// Whether this is the only Globe, which others hand their addresses to.
+pub fn is_unique() -> bool {
+    !application().flags().contains(gio::ApplicationFlags::NON_UNIQUE)
+}
 pub fn application() -> adw::Application {
     gio::Application::default().and_downcast().expect("the application runs")
 }
@@ -95,6 +99,7 @@ pub fn run() -> glib::ExitCode {
         }
     });
     app.connect_shutdown(|_| {
+        media_controls::stop();
         TABS.take();
         WINDOWS.take();
         engine::shutdown();
@@ -554,6 +559,8 @@ fn handle(event: Event) {
         Kind::ChooseExtension => return extensions::choose_file(),
         Kind::WindowRequest => return extensions::window_request(event),
         Kind::SearchSuggestions => return windows().iter().for_each(|window| window.location.answered(event.id, event.text())),
+        Kind::MediaArt => return media_controls::art_arrived(event),
+        Kind::Media => return media_controls::update(event),
         Kind::Unknown => return,
         _ => {}
     }

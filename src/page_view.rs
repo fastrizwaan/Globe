@@ -54,6 +54,21 @@ pub enum Hold {
     Done,
 }
 
+/// Keeps the screen on for as long as it exists.
+pub struct Awake(u32);
+impl Awake {
+    fn new(widget: &impl IsA<gtk::Widget>) -> Option<Self> {
+        let window = widget.root().and_downcast::<gtk::Window>();
+        let cookie = crate::app::application().inhibit(window.as_ref(), gtk::ApplicationInhibitFlags::IDLE, Some("A page plays a video"));
+        (cookie != 0).then_some(Self(cookie))
+    }
+}
+impl Drop for Awake {
+    fn drop(&mut self) {
+        crate::app::application().uninhibit(self.0);
+    }
+}
+
 mod imp {
     use super::*;
 
@@ -105,6 +120,12 @@ mod imp {
         pub offload: gtk::GraphicsOffload,
         /// The shade of the pixel under the page, which is another one each time that the page is drawn.
         pub shade: Cell<bool>,
+        /// Keeps the screen on for the page.
+        pub awake: RefCell<Option<Awake>>,
+        /// Files over the page, which it knows of.
+        pub dragged: RefCell<Option<gdk::FileList>>,
+        /// Those that were dropped last, until the page made use of them.
+        pub dropped: RefCell<Option<(u64, gdk::FileList)>>,
     }
 
     #[glib::object_subclass]
@@ -381,6 +402,8 @@ impl PageView {
     pub fn detach(&self) {
         self.stop_glide();
         self.imp().hold.take();
+        self.set_awake(false);
+        self.imp().dragged.take();
         let view = self.imp().view.replace(0);
         self.imp().frame.replace(None);
         self.imp().asked_for_size.set(None);
@@ -876,7 +899,82 @@ impl PageView {
         }
     }
 
+    pub fn set_awake(&self, on: bool) {
+        let imp = self.imp();
+        if !on {
+            imp.awake.take();
+        } else if imp.awake.borrow().is_none() {
+            imp.awake.replace(Awake::new(self));
+        }
+    }
+
+    /// Returns the files that were dropped, if the page made no use of this drop.
+    pub fn take_dropped(&self, id: u64) -> Option<gdk::FileList> {
+        self.imp().dropped.borrow_mut().take_if(|(drop, _)| *drop == id).map(|(_, files)| files)
+    }
+
+    fn send_drag(&self, kind: i32, files: Option<&gdk::FileList>) -> u64 {
+        let paths: Vec<String> = files.map(|files| files.files()).into_iter().flatten().filter_map(|file| file.path())
+            .map(|path| path.to_string_lossy().into_owned()).filter(|path| !path.contains('\n')).collect();
+        let (scale, (x, y)) = (self.scale(), self.imp().pointer.get());
+        let state = self.display().default_seat().and_then(|seat| seat.keyboard()).map_or(gdk::ModifierType::empty(), |keyboard| keyboard.modifier_state());
+        unsafe { ffi::gb_view_drag(self.view(), kind, x * scale, y * scale, modifiers(state), engine::c(&paths.join("\n")).as_ptr()) }
+    }
+
+    /// Files from other programs.
+    fn add_drop(&self) {
+        // The page is told which files there are as soon as they are over it.
+        let drop = gtk::DropTarget::builder().actions(gdk::DragAction::COPY).preload(true).build();
+        drop.set_types(&[gdk::FileList::static_type()]);
+        // Without a page they are for the window.
+        drop.connect_accept(glib::clone!(#[weak(rename_to = widget)] self, #[upgrade_or] false, move |_, drop| widget.view() != 0 && drop.formats().contains_type(gdk::FileList::static_type())));
+        let begin = glib::clone!(#[weak(rename_to = widget)] self, #[upgrade_or] false, move |files: Option<gdk::FileList>| {
+            let imp = widget.imp();
+            if widget.view() == 0 || imp.dragged.borrow().is_some() {
+                return widget.view() != 0;
+            }
+            let Some(files) = files else { return false };
+            widget.send_drag(0, Some(&files));
+            imp.dragged.replace(Some(files));
+            true
+        });
+        let files_of = |drop: &gtk::DropTarget| drop.value().and_then(|value| value.get::<gdk::FileList>().ok());
+        drop.connect_value_notify(glib::clone!(#[strong] begin, move |drop| if let Some(files) = files_of(drop) {
+            begin(Some(files));
+        }));
+        let moves = glib::clone!(#[weak(rename_to = widget)] self, #[upgrade_or] gdk::DragAction::empty(), move |x: f64, y: f64| {
+            if widget.view() == 0 {
+                return gdk::DragAction::empty();
+            }
+            if widget.imp().pointer.replace((x, y)) != (x, y) && widget.imp().dragged.borrow().is_some() {
+                widget.send_drag(1, None);
+            }
+            gdk::DragAction::COPY
+        });
+        drop.connect_enter(glib::clone!(#[strong] moves, move |_, x, y| moves(x, y)));
+        drop.connect_motion(move |_, x, y| moves(x, y));
+        drop.connect_leave(glib::clone!(#[weak(rename_to = widget)] self, move |_| {
+            // It also leaves once it was dropped, which has taken the files.
+            if widget.imp().dragged.take().is_some() && widget.view() != 0 {
+                widget.send_drag(2, None);
+            }
+        }));
+        drop.connect_drop(glib::clone!(#[weak(rename_to = widget)] self, #[upgrade_or] false, move |_, value, x, y| {
+            widget.imp().pointer.set((x, y));
+            if !begin(value.get::<gdk::FileList>().ok()) {
+                return false;
+            }
+            let Some(files) = widget.imp().dragged.take() else { return false };
+            let id = widget.send_drag(3, None);
+            widget.imp().dropped.replace(Some((id, files)));
+            widget.grab_focus();
+            true
+        }));
+        self.add_controller(drop);
+    }
+
     fn add_input(&self) {
+        self.add_drop();
         let motion = gtk::EventControllerMotion::new();
         motion.connect_motion(glib::clone!(#[weak(rename_to = widget)] self, move |controller, x, y| {
             let moved = widget.imp().pointer.replace((x, y)) != (x, y);

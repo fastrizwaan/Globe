@@ -36,6 +36,7 @@ kinds! {
     SearchSuggestions Quit Settings Disconnected FrameRetired Discard
     ExtensionIcon Extensions ExtensionShortcuts PopupOpen PopupResize PopupShow PopupClose ExtensionPrompt ExtensionPromptClose
     ExtensionNotice ChooseExtension WindowRequest NothingToScroll
+    MediaArt Media Awake DropUnused Highlight
 }
 
 pub const LOADING: i64 = 1;
@@ -61,6 +62,7 @@ pub const MENU_CONTROLS: i64 = 4096;
 pub const MENU_LOOPS: i64 = 8192;
 pub const MENU_FILLS_SCREEN: i64 = 16384;
 pub const MENU_SPEED: i64 = 32768;
+pub const MENU_HIGHLIGHT: i64 = 65536;
 
 #[derive(Debug)]
 pub struct Event {
@@ -112,7 +114,7 @@ extern "C" fn on_event(raw: *const GbEvent) {
     let raw = unsafe { &*raw };
     let kind = Kind::from_raw(raw.kind);
     let size = match kind {
-        Kind::Favicon | Kind::ExtensionIcon => (raw.b * raw.c).max(0) as usize,
+        Kind::Favicon | Kind::ExtensionIcon | Kind::MediaArt => (raw.b * raw.c).max(0) as usize,
         Kind::SetClipboardItem => raw.a.max(0) as usize,
         _ => 0,
     };

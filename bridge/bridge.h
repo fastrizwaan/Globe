@@ -74,6 +74,12 @@ typedef enum {
     GB_EVENT_CHOOSE_EXTENSION, /* the user wants to install one from a file */
     GB_EVENT_WINDOW_REQUEST,   /* id, s1 JSON: what an extension wants done with tabs and windows */
     GB_EVENT_NOTHING_TO_SCROLL, /* a -1 or 1: fingers on a touchpad go left or right, which nothing in the page wants */
+    GB_EVENT_MEDIA_ART,        /* data/a/b/c: as for GB_EVENT_FAVICON, or none. For the next GB_EVENT_MEDIA */
+    GB_EVENT_MEDIA,            /* what plays: id 0 if nothing does, a plays, b length or -1, c position (in microseconds), d a bit for each action,
+                                  x speed, s1 title, s2 artist, s3 album */
+    GB_EVENT_AWAKE,            /* a whether the page wants the screen to stay on */
+    GB_EVENT_DROP_UNUSED,      /* id of the drop, of which the page made no use */
+    GB_EVENT_HIGHLIGHT,        /* s1 the link to the text of the last context menu, if there can be one */
 } GbEventKind;
 
 enum { GB_STATE_LOADING = 1, GB_STATE_BACK = 2, GB_STATE_FORWARD = 4, GB_STATE_CRASHED = 8, GB_STATE_AUDIO = 16, GB_STATE_MUTED = 32 };
@@ -81,7 +87,9 @@ enum { GB_MENU_EDITABLE = 1, GB_MENU_IMAGE_COPY = 2, GB_MENU_INSPECT = 4, GB_MEN
     GB_MENU_CAN_UNDO = 64, GB_MENU_CAN_REDO = 128, GB_MENU_EXTENSIONS = 256,
     /* Of the media: */
     GB_MENU_VIDEO = 512, GB_MENU_PLAYS = 1024, GB_MENU_MUTED = 2048, GB_MENU_CONTROLS = 4096, GB_MENU_LOOPS = 8192, GB_MENU_FILLS_SCREEN = 16384,
-    GB_MENU_SPEED = 32768 };
+    GB_MENU_SPEED = 32768,
+    /* A GB_EVENT_HIGHLIGHT follows. */
+    GB_MENU_HIGHLIGHT = 65536 };
 
 typedef struct {
     int32_t kind;
@@ -205,6 +213,10 @@ typedef enum { GB_MEDIA_PLAY, GB_MEDIA_MUTE, GB_MEDIA_CONTROLS, GB_MEDIA_LOOP, G
 void gb_view_menu_media(uint64_t view, GbMedia);
 void gb_view_menu_media_speed(uint64_t view, double speed);
 void gb_view_download(uint64_t view, const char* url);
+/* Files that are dragged over the page: 0 they come, with their paths in lines, 1 they move, 2 they leave, 3 they are dropped. Returns the ID of the event. */
+uint64_t gb_view_drag(uint64_t view, int32_t type, double x, double y, uint32_t modifiers, const char* paths);
+/* What to do with the media that plays, by the number of the action in MediaSessionAction. The value is in seconds. */
+void gb_media_action(int32_t action, double value);
 void gb_view_find(uint64_t view, const char* text, bool match_case);
 void gb_view_find_step(uint64_t view, int32_t direction);
 void gb_view_find_end(uint64_t view);

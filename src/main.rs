@@ -12,6 +12,7 @@ mod glide;
 mod keyboard;
 mod library;
 mod location;
+mod media_controls;
 mod menu;
 mod page_view;
 mod preferences;

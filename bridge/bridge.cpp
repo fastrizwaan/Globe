@@ -16,6 +16,8 @@
 #include <LibURL/Parser.h>
 #include <LibWebCommon/CSS/SystemColor.h>
 #include <LibWebCommon/UIEvents/PhysicalKey.h>
+#include <LibIPC/Limits.h>
+#include <LibWebView/GeolocationProviderPortal.h>
 #include <LibWebView/PageBackingStores.h>
 #include <LibWebView/URL.h>
 #include <LibWebView/Utilities.h>
@@ -191,6 +193,7 @@ Hub::UIInfo ui_info()
     info.browser_shortcuts = browser_shortcuts();
     info.interface_color_scheme = s_dark ? Web::CSS::PreferredColorScheme::Dark : Web::CSS::PreferredColorScheme::Light;
     info.supports_selection_clipboard = true;
+    info.has_location_source = Core::GeolocationProvider::is_available();
     info.supports_private_browsing_windows = true;
     info.supports_client_side_window_decorations = true;
     info.microphone_authorization = WebView::CaptureAuthorization::Authorized;
@@ -670,6 +673,7 @@ public:
         flags |= request.is_editable ? GB_MENU_EDITABLE : 0;
         flags |= request.image_can_be_copied ? GB_MENU_IMAGE_COPY : 0;
         flags |= request.can_inspect_element ? GB_MENU_INSPECT : 0;
+        flags |= request.makes_link_to_highlight ? GB_MENU_HIGHLIGHT : 0;
         flags |= view->state.can_undo ? GB_MENU_CAN_UNDO : 0;
         flags |= view->state.can_redo ? GB_MENU_CAN_REDO : 0;
         if (request.link_navigation.has_value()) {
@@ -704,6 +708,114 @@ public:
         view->extension_menus = move(request.extension_menus);
         event.nums(request.widget_position.x(), request.widget_position.y(), flags).send();
     }
+    virtual void view_did_make_link_to_highlight(u64 id, Optional<URL::URL> url) override
+    {
+        Event event(GB_EVENT_HIGHLIGHT, id);
+        if (url.has_value())
+            event.s1(WebView::url_text_to_copy(*url));
+        event.send();
+    }
+    virtual void view_finish_handling_drag_event(u64 id, u64 input_id, Web::DragEvent event) override
+    {
+        if (event.type == Web::DragEvent::Type::Drop)
+            Event(GB_EVENT_DROP_UNUSED, id).id(input_id).send();
+    }
+    virtual void view_screen_wake_lock_state_changed(u64 id, Web::ScreenWakeLockState state) override
+    {
+        Event(GB_EVENT_AWAKE, id).nums(state == Web::ScreenWakeLockState::Acquired).send();
+    }
+
+    // ^HubClient: media that plays
+    virtual void media_session_update(Optional<Web::MediaSession::MediaSessionState> state) override
+    {
+        if (!state.has_value()) {
+            m_art = nullptr;
+            Event(GB_EVENT_MEDIA).send();
+            return;
+        }
+        // It comes with each change of the state.
+        auto same = [](auto const& a, auto const& b) {
+            return a == b || (a && b && a->size() == b->size() && a->pitch() == b->pitch() && !memcmp(a->scanline_u8(0), b->scanline_u8(0), a->pitch() * a->height()));
+        };
+        if (!same(m_art, state->artwork)) {
+            m_art = state->artwork;
+            Event art(GB_EVENT_MEDIA_ART);
+            if (m_art) {
+                art.nums(m_art->width(), m_art->height(), m_art->pitch());
+                art.event.data = m_art->scanline_u8(0);
+            }
+            art.send();
+        }
+        auto plays = state->playback_state == Web::Bindings::MediaSessionPlaybackState::Playing;
+        i64 length = -1, position = 0, actions = 0;
+        double rate = 1;
+        auto microseconds = [](double seconds) { return static_cast<i64>(clamp(seconds, 0.0, 1e9) * 1e6); };
+        if (state->position.has_value()) {
+            rate = state->position->playback_rate;
+            if (state->position->duration < 1e9)
+                length = microseconds(state->position->duration);
+            auto passed = plays ? (MonotonicTime::now() - state->position->last_position_updated_time).to_microseconds() / 1e6 * rate : 0;
+            position = microseconds(state->position->position + passed);
+        }
+        for (auto action : state->supported_actions)
+            actions |= 1ll << to_underlying(action);
+        // The engine hides what plays in a private window behind its own name.
+        auto title = state->title == "Ladybird"sv ? "Globe"_string : state->title;
+        Event(GB_EVENT_MEDIA).id(1).nums(plays, length, position, actions).x(rate).s1(title.to_byte_string()).s2(state->artist.to_byte_string()).s3(state->album.to_byte_string()).send();
+    }
+
+    // ^HubClient: location
+    Core::GeolocationProvider* location()
+    {
+        if (m_location)
+            return m_location.ptr();
+        auto provider = Core::GeolocationProvider::create();
+        if (provider.is_error()) {
+            warnln("Globe: there is no location: {}", provider.error());
+            return nullptr;
+        }
+        m_location = provider.release_value();
+        m_location->on_authorization_change = [this] { async_geolocation_authorization_changed(m_location->authorization()); };
+        async_geolocation_authorization_changed(m_location->authorization());
+        return m_location.ptr();
+    }
+    static Core::GeolocationError no_location() { return { Core::GeolocationError::Type::PositionUnavailable, "The location is not available"_string }; }
+    virtual void geolocation_start() override { (void)location(); }
+    virtual void geolocation_request_position(u64 id) override
+    {
+        auto* provider = location();
+        if (!provider)
+            return async_geolocation_error(id, no_location());
+        auto request = provider->request_current_position(
+            [this, id](Core::GeolocationCoordinates coordinates) { m_location_requests.remove(id); async_geolocation_position(id, coordinates); },
+            [this, id](Core::GeolocationError error) { m_location_requests.remove(id); async_geolocation_error(id, error); });
+        if (request.is_error())
+            return async_geolocation_error(id, request.release_error());
+        m_location_requests.set(id, request.value());
+    }
+    virtual void geolocation_cancel_position_request(u64 id) override
+    {
+        if (auto request = m_location_requests.take(id); request.has_value())
+            m_location->cancel_current_position_request(*request);
+    }
+    virtual void geolocation_start_watching(u64 id) override
+    {
+        auto* provider = location();
+        if (!provider)
+            return async_geolocation_error(id, no_location());
+        auto watch = provider->start_watching_position(
+            [this, id](Core::GeolocationCoordinates coordinates) { async_geolocation_position(id, coordinates); },
+            [this, id](Core::GeolocationError error) { async_geolocation_error(id, error); });
+        if (watch.is_error())
+            return async_geolocation_error(id, watch.release_error());
+        m_location_watches.set(id, watch.value());
+    }
+    virtual void geolocation_stop_watching(u64 id) override
+    {
+        if (auto watch = m_location_watches.take(id); watch.has_value())
+            m_location->stop_watching_position(*watch);
+    }
+
     // What Globe has no interface for is declined, so that the page is not left waiting.
     virtual void view_request_passkey_choice(u64 id, u64 answer, WebView::PasskeyChoiceKind, String, Vector<Utf16String>) override { async_view_answer_passkey_choice(id, answer, {}); }
     virtual void view_request_security_key_prompt(u64 id, u64 answer, WebView::SecurityKeyPromptKind, String, ByteBuffer) override { async_view_answer(id, answer, false); }
@@ -933,6 +1045,10 @@ public:
 private:
     HashMap<u64, URL::URL> m_external_urls;
     HashTable<u64> m_sent_icons;
+    RefPtr<Gfx::Bitmap const> m_art;
+    OwnPtr<Core::GeolocationProvider> m_location;
+    HashMap<u64, Core::GeolocationProvider::RequestId> m_location_requests;
+    HashMap<u64, Core::GeolocationProvider::WatchId> m_location_watches;
 };
 
 ByteString s_proxy;
@@ -1051,6 +1167,7 @@ int gb_init(char const* engine_root, char const* profile_path, bool dark, GbEven
     signal(SIGPIPE, SIG_IGN);
     Core::EventLoopManager::install(*new GLibEventLoopManager);
     (void)Core::EventLoop::initialize_for_current_thread();
+    WebView::GeolocationProviderPortal::install();
     auto result = start(profile_path);
     if (result.is_error()) {
         warnln("Globe: cannot start the engine: {}", result.error());
@@ -1404,6 +1521,46 @@ void gb_view_scroll(uint64_t id, double x, double y, double dx, double dy, bool 
     event.wheel_tick_120ths_y = Web::wheel_tick_120ths_from_pixel_delta(dy, event.wheel_delta_precision);
     event.scroll_gesture_phase = static_cast<Web::ScrollGesturePhase>(phase);
     s_hub->async_view_enqueue_mouse_event(id, s_next_input_id++, event);
+}
+uint64_t gb_view_drag(uint64_t id, int32_t type, double x, double y, uint32_t modifiers, char const* paths)
+{
+    HUB_OR_RETURN(0);
+    using enum Web::DragEvent::Type;
+    static constexpr Web::DragEvent::Type types[] = { DragStart, DragMove, DragEnd, Drop };
+    Web::DragEvent event {};
+    event.type = types[type & 3];
+    if (event.type != DragEnd) {
+        event.position = { static_cast<int>(x), static_cast<int>(y) };
+        event.screen_position = event.position;
+        event.button = Web::UIEvents::MouseButton::Primary;
+        event.buttons = Web::UIEvents::MouseButton::Primary;
+        event.modifiers = key_modifiers(modifiers);
+    }
+    if (event.type == DragStart) {
+        auto list = str(paths);
+        for (auto path : list.view().split_view('\n')) {
+            // They are all in one message, which only holds so many.
+            if (event.files.size() == IPC::MAX_MESSAGE_FD_COUNT)
+                break;
+            if (auto file = WebView::create_selected_file(path); !file.is_error())
+                event.files.append(file.release_value());
+        }
+    }
+    auto input = s_next_input_id++;
+    s_hub->async_view_enqueue_drag_event(id, input, move(event));
+    return input;
+}
+void gb_media_action(int32_t action, double value)
+{
+    HUB_OR_RETURN();
+    using Action = Web::Bindings::MediaSessionAction;
+    auto what = static_cast<Action>(action);
+    Optional<double> offset, time;
+    if (what == Action::Seekto)
+        time = value;
+    else if ((what == Action::Seekbackward || what == Action::Seekforward) && value > 0)
+        offset = value;
+    s_hub->async_media_session_action(what, offset, time, {});
 }
 void gb_view_pinch(uint64_t id, double x, double y, double scale_delta, bool continues)
 {

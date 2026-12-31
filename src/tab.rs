@@ -26,6 +26,9 @@ pub struct Inner {
     /// The dialog that the page waits for, which the page can take back.
     pub dialog: RefCell<Option<adw::AlertDialog>>,
     pub popover: RefCell<Option<gtk::Popover>>,
+    /// The link to the selected text, and the item of the menu for it, which can come in any order.
+    pub highlight: RefCell<Option<String>>,
+    pub highlight_action: RefCell<Option<gio::SimpleAction>>,
     pub pickers: [RefCell<Option<gio::Cancellable>>; 3],
     /// The engine has closed the page, or did not answer when asked to.
     pub closed: Cell<bool>,
@@ -108,7 +111,7 @@ impl Tab {
         let tab = Tab(Rc::new(Inner {
             root, page, private, is_popup, stack, crash, link,
             url: Default::default(), title: Default::default(), flags: Default::default(), zoom: Cell::new(1.0),
-            icon: Default::default(), icon_is_old: Default::default(), last_shown: Cell::new(glib::real_time() / 1_000_000), dialog: Default::default(), popover: Default::default(), pickers: Default::default(),
+            icon: Default::default(), icon_is_old: Default::default(), last_shown: Cell::new(glib::real_time() / 1_000_000), dialog: Default::default(), popover: Default::default(), highlight: Default::default(), highlight_action: Default::default(), pickers: Default::default(),
             closed: Default::default(), close_requested: Default::default(), waiting: Default::default(), bookmark: Default::default(), bookmarked_page: Default::default(), picture_due: Default::default(), failed: Default::default(),
         }));
         tab.page.connect_swipe(move |swipe| show_swipe(&sign, swipe));
@@ -286,6 +289,7 @@ impl Tab {
                     self.crash.set_description(Some(if memory { "The page used too much memory." } else { "Reloading the page may help." }));
                     self.stack.set_visible_child_name("page");
                     self.crash.set_visible(crashed);
+                    self.page.set_awake(false);
                     if self.root.is_mapped() {
                         self.focus();
                     }
@@ -374,6 +378,11 @@ impl Tab {
             Kind::ContextMenu => if let Some(event) = self.page.menu_to_show(event) {
                 dialogs::context_menu(self, event);
             },
+            Kind::Awake => self.page.set_awake(event.a != 0),
+            Kind::DropUnused => for file in self.page.take_dropped(event.id).map(|files| files.files()).into_iter().flatten() {
+                app::open_beside(self, &file.uri(), true);
+            },
+            Kind::Highlight => dialogs::highlight_arrived(self, event),
             _ => eprintln!("Globe: unexpected {:?} for view {view}", event.kind),
         }
     }

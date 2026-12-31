@@ -277,6 +277,14 @@ fn selected_address(text: &str) -> Option<String> {
     engine::url_from_input(text).filter(|url| url.starts_with("https://") || url.starts_with("http://"))
 }
 
+/// The engine has looked for a link to the text that is selected, which can take until the menu is open.
+pub fn highlight_arrived(tab: &Tab, event: Event) {
+    if let Some(action) = &*tab.highlight_action.borrow() {
+        action.set_enabled(event.s1.is_some());
+    }
+    tab.highlight.replace(event.s1);
+}
+
 /// Whether media is a file of its own. A page can also put it together from parts, or name a list of them.
 fn is_file(url: &str) -> bool {
     let path = url.split(['?', '#']).next().unwrap_or_default().to_ascii_lowercase();
@@ -393,6 +401,7 @@ pub fn context_menu(tab: &Tab, event: Event) {
     } else if let Some(source) = event.s2.as_deref() {
         section(vec![
             ("open-image", "Open _Image in New Tab", true, open(source)),
+            ("open-image-here", "Open Ima_ge", true, Box::new(move || unsafe { ffi::gb_view_open_menu_media(view, -1) })),
             ("save-image", "Save I_mage As…", true, save(source)),
             ("copy-image", "Cop_y Image", flags & engine::MENU_IMAGE_COPY != 0, edit(7)),
             ("copy-address", "Copy Image _Address", true, copy(source)),
@@ -437,6 +446,17 @@ pub fn context_menu(tab: &Tab, event: Event) {
             ("screenshot", "_Take Screenshot", true, edit(10)),
             ("source", "_View Source", true, edit(9)),
         ]);
+    }
+    if flags & engine::MENU_HIGHLIGHT != 0 {
+        let link = tab.highlight.take();
+        let (page, weak) = (tab.page.clone(), std::rc::Rc::downgrade(&tab.0));
+        section(vec![("copy-highlight", "Copy Link to _Highlight", link.is_some(), Box::new(move || {
+            if let Some(link) = weak.upgrade().and_then(|tab| tab.highlight.take()) {
+                page.clipboard().set_text(&link);
+            }
+        }))]);
+        tab.highlight.replace(link);
+        tab.highlight_action.replace(actions.lookup_action("copy-highlight").and_downcast());
     }
     if flags & engine::MENU_INSPECT != 0 && store::flag("developer-tools", false) {
         section(vec![("inspect", "Ins_pect Element", true, edit(8))]);

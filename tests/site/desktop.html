@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Desktop</title>
+<style>body { margin: 0; font: 20px sans-serif } #zone { width: 400px; height: 200px; background: #ccd } video { vertical-align: top } button { width: 200px; height: 40px }</style>
+<div id="zone">Drop files here</div>
+<button id="awake">Awake</button><button id="where">Where</button><button id="play">Play</button>
+<video id="film" src="sound.webm" loop width="300" height="169"></video>
+<p id="text">Some words to link to.</p>
+<script>
+const log = text => fetch('/log?' + encodeURIComponent(text));
+zone.ondragenter = event => { event.preventDefault(); log('files enter ' + [...event.dataTransfer.types]); };
+zone.ondragover = event => event.preventDefault();
+zone.ondrop = async event => { event.preventDefault(); const file = event.dataTransfer.files[0]; log(`dropped ${file.name}: ${(await file.text()).trim()}`); };
+awake.onclick = () => film.paused ? film.play() : film.pause();
+film.onplay = () => log('film plays'); film.onpause = () => log('film paused');
+where.onclick = () => navigator.geolocation.getCurrentPosition(at => log(`at ${at.coords.latitude} ${at.coords.longitude}`), error => log('nowhere ' + error.code));
+// A tone of a minute, as the short video of the tests is no media to control.
+play.onclick = async () => {
+    const rate = 8000, samples = rate * 60, wave = new DataView(new ArrayBuffer(44 + samples));
+    const word = (at, text) => [...text].forEach((letter, i) => wave.setUint8(at + i, letter.charCodeAt()));
+    word(0, 'RIFF'); wave.setUint32(4, 36 + samples, true); word(8, 'WAVEfmt '); wave.setUint32(16, 16, true); wave.setUint16(20, 1, true); wave.setUint16(22, 1, true);
+    wave.setUint32(24, rate, true); wave.setUint32(28, rate, true); wave.setUint16(32, 1, true); wave.setUint16(34, 8, true); word(36, 'data'); wave.setUint32(40, samples, true);
+    for (let i = 0; i < samples; i++) wave.setUint8(44 + i, 128 + 40 * Math.sin(i / 3));
+    const audio = new Audio(URL.createObjectURL(new Blob([wave], { type: 'audio/wav' })));
+    navigator.mediaSession.metadata = new MediaMetadata({ title: 'A Song', artist: 'A Singer', artwork: [{ src: 'icon.png' }] });
+    navigator.mediaSession.setActionHandler('nexttrack', () => log('next track'));
+    audio.onpause = () => log('audio paused'); audio.onplay = () => log('audio plays');
+    await audio.play();
+};
+</script>

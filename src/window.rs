@@ -486,6 +486,13 @@ impl Window {
             glib::idle_add_local_once(move || emptied(()));
         });
         tab_drag::watch(self, &self.strip.root, &self.bar);
+        // Files open where no page can take them, such as over the tabs or the start page.
+        let drop = gtk::DropTarget::new(gtk::gdk::FileList::static_type(), gtk::gdk::DragAction::COPY);
+        let dropped = self.weakly(|window, files: gtk::gdk::FileList| for file in files.files() {
+            window.current().filter(Tab::is_start_page).unwrap_or_else(|| window.add_tab(None, true)).load(&file.uri());
+        });
+        drop.connect_drop(move |_, value, _, _| value.get().map(&dropped).is_ok());
+        self.window.add_controller(drop);
         // A tab that was dragged away leaves the window empty as well.
         let attached = self.weakly(|window, page: adw::TabPage| if let Some(tab) = app::tab_with_root(&page.child()) { window.tab_changed(&tab) });
         self.tabs.connect_page_attached(move |_, page, _| attached(page.clone()));

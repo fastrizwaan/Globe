@@ -1,0 +1,28 @@
+# What pages want from the desktop: the screen on, media controls, the location, and files dropped on them
+wait 4
+click 100 307
+wait 1.5
+sh cat $OUT/fake.log
+click 100 307
+wait 0.8
+sh cat $OUT/fake.log
+click 500 307
+wait 1.5
+sh sh tests/mpris.sh
+sh sh tests/mpris.sh PlayPause
+wait 0.5
+sh sh tests/mpris.sh Next
+wait 0.3
+click 300 307
+wait 1
+click 600 385
+wait 1
+sh echo 'hello<img src="http://127.0.0.1:PORT/log?file%20opened">' > $OUT/dragged.html
+sh python3 tests/drag_source.py $OUT/dragged.html > $OUT/source.log 2>&1 &
+wait 2
+drag 600 400 200 180
+wait 1
+shot dropped
+drag 600 400 900 20
+wait 1.5
+shot opened
