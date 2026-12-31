@@ -31,7 +31,7 @@ Globe is an independent project, not made or endorsed by the Ladybird Browser In
 - **Extensions** made for Firefox (experimental), such as uBlock Origin, with their buttons, popups, menus and shortcuts
 - A blocker for ads and trackers, which you can turn on in the preferences. It does not stop the ads in YouTube videos,
   but uBlock Origin does
-- Videos in small windows of their own (Picture in Picture), media keys, spell checking, and files that you drag onto pages
+- Videos in small windows of their own (Picture in Picture), media keys, gamepads, spell checking, and files that you drag onto pages
 - Mobile websites on phones
 - A star at the end of the address for the bookmark of the page and its folder, and a magnifier for its zoom level, except in the
   style of GNOME
@@ -279,7 +279,7 @@ graphics card. GitHub uses this one.
 
 ## Not there yet
 
-Passkeys and security keys, sidebars of extensions, page translation, printing, and gamepads.
+Passkeys and security keys, sidebars of extensions, page translation, and printing.
 Requests of pages for these are declined.
 
 ## Licence

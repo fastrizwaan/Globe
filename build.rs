@@ -4,8 +4,8 @@
 //! scripts/setup-engine.sh prepares what this needs: third_party/ladybird, build/gen and engine.
 use std::{env, path::PathBuf, process::Command, thread};
 
-const LIBRARIES: [&str; 10] =
-    ["webview", "webcommon", "ipc", "core", "gfx", "url", "http", "compositing", "unicode", "ak"];
+const LIBRARIES: [&str; 11] =
+    ["webview", "webcommon", "ipc", "core", "gfx", "url", "http", "compositing", "unicode", "ak", "gamepad"];
 
 fn main() {
     let root = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());

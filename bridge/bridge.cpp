@@ -17,6 +17,7 @@
 #include <LibURL/Parser.h>
 #include <LibWebCommon/CSS/SystemColor.h>
 #include <LibWebCommon/UIEvents/PhysicalKey.h>
+#include <LibGamepad/SDLGamepadSource.h>
 #include <LibIPC/Limits.h>
 #include <LibWebView/GeolocationProviderPortal.h>
 #include <LibWebView/PageBackingStores.h>
@@ -757,6 +758,36 @@ public:
     virtual void spell_checker_suggest(u64 request, i64, Utf16String, u32) override { async_spell_checker_suggested(request, {}); }
     virtual void spell_checker_find_text_replacement(u64 request, i64, Utf16String) override { async_spell_checker_found_text_replacement(request, {}); }
 
+    // ^HubClient: gamepads, which are looked for once a page asks
+    virtual void gamepad_start(bool ignore_system_gamepads) override
+    {
+        if (m_gamepads)
+            return;
+        m_gamepads = make<Gamepad::SDLGamepadSource>(ignore_system_gamepads ? Gamepad::IgnoreSystemGamepads::Yes : Gamepad::IgnoreSystemGamepads::No);
+        m_gamepads->on_gamepad_connected = [this](auto description, auto state) { async_gamepad_connected(description, state); };
+        m_gamepads->on_gamepad_disconnected = [this](auto handle) { async_gamepad_disconnected(handle); };
+        m_gamepads->on_gamepad_states_changed = [this](auto states) {
+            if (!states.is_empty())
+                async_gamepad_states_changed(states);
+        };
+        m_gamepads->start();
+    }
+    virtual void gamepad_set_polling(bool on) override
+    {
+        if (m_gamepads)
+            m_gamepads->set_polling(on);
+    }
+    virtual void gamepad_rumble(u32 handle, u16 low, u16 high, u32 milliseconds) override
+    {
+        if (m_gamepads)
+            m_gamepads->rumble(handle, low, high, milliseconds);
+    }
+    virtual void gamepad_rumble_triggers(u32 handle, u16 left, u16 right, u32 milliseconds) override
+    {
+        if (m_gamepads)
+            m_gamepads->rumble_triggers(handle, left, right, milliseconds);
+    }
+
     // ^HubClient: Picture in Picture
     virtual void pip_open(u64 id, u64 owner, Gfx::IntSize video) override { Event(GB_EVENT_PICTURE_OPEN, owner).id(id).nums(video.width(), video.height()).send(); }
     virtual void pip_hide(u64 id) override { Event(GB_EVENT_PICTURE_HIDE, id).send(); }
@@ -1089,6 +1120,7 @@ private:
     HashTable<u64> m_sent_icons;
     RefPtr<Gfx::Bitmap const> m_art;
     OwnPtr<Core::GeolocationProvider> m_location;
+    OwnPtr<WebView::GamepadSource> m_gamepads;
     HashMap<u64, Core::GeolocationProvider::RequestId> m_location_requests;
     HashMap<u64, Core::GeolocationProvider::WatchId> m_location_watches;
 };

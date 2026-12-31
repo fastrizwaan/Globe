@@ -15,7 +15,8 @@ finish-args:
   - --socket=wayland
   - --socket=fallback-x11
   - --socket=pulseaudio
-  - --device=dri
+  # The graphics card and gamepads. This is --device=dri --device=input, but Flatpak before 1.16 stops at the latter.
+  - --metadata=Context=devices=dri;input;
   - --filesystem=xdg-download:create
 
 build-options:
