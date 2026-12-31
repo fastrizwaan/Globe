@@ -1,0 +1,47 @@
+# A passkey is made with a new PIN and used, a security key is asked for, and the screen is not shared.
+wait 4
+click 150 115
+wait 2
+shot create
+key Return
+wait 1.5
+shot next
+text 123456
+key Tab
+key Tab
+text 123456
+wait 0.5
+shot pin
+key Return
+wait 2
+click 150 165
+wait 1.5
+shot sign
+key Return
+wait 1.5
+text 654321
+key Return
+wait 2
+shot wrong
+text 123456
+key Return
+wait 2
+click 150 215
+wait 2
+shot key
+key Escape
+wait 1
+click 150 265
+wait 2
+shot share
+key Escape
+wait 1
+click 150 315
+wait 2
+shot field
+click 1000 178
+wait 1.5
+shot field_choice
+text 123456
+key Return
+wait 2

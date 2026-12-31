@@ -28,14 +28,18 @@ Globe is an independent project, not made or endorsed by the Ladybird Browser In
 - **Four styles**: tabs, sizes and colors like those of Chrome, which is the default, of Edge or of Firefox, or the style of
   GNOME. Choose in Preferences, Application Style
 - **Shortcuts that you can change**, in the preferences or in a text file that you can copy to another computer
-- **Extensions** made for Firefox (experimental), such as uBlock Origin, with their buttons, popups, menus and shortcuts
+- **Extensions** made for Firefox (experimental), such as uBlock Origin, with their buttons, popups, sidebars, menus and
+  shortcuts
 - A blocker for ads and trackers, which you can turn on in the preferences. It does not stop the ads in YouTube videos,
   but uBlock Origin does
 - Videos in small windows of their own (Picture in Picture), media keys, gamepads, spell checking, and files that you drag onto pages
+- Passkeys, which your keyring keeps behind a PIN. Security keys and phones are not tested yet, and the Flatpak
+  has no access to them
+- Screenshots of a part of a page, of what you see or of all of it, with Ctrl+Shift+S
 - Mobile websites on phones
 - A star at the end of the address for the bookmark of the page and its folder, and a magnifier for its zoom level, except in the
   style of GNOME
-- Incognito windows, bookmarks in a sidebar, history, and session restore. Ctrl+Shift+T opens closed tabs and whole windows
+- Incognito windows, bookmarks in a sidebar or in a bar (Ctrl+Shift+B), history, and session restore. Ctrl+Shift+T opens closed tabs and whole windows
   again, also after a restart, and the list of tabs has them all
 - Downloads, with a list of the finished ones that stays after a restart
 - DNS over HTTPS from the first start, with a choice of providers
@@ -87,7 +91,7 @@ An extension runs in incognito windows only if you allow it there.
 uBlock Origin also stops the ads in YouTube videos. Give it a few
 minutes after the installation to update its lists. Until then, YouTube may still show ads.
 
-Sidebars are missing, and extensions get nothing from your bookmarks, history and closed tabs.
+With your permission, extensions can read your bookmarks, your history and the tabs that you closed, but nothing of incognito windows.
 Globe installs extensions that Mozilla signed. For others, turn on “Allow unsigned extensions” in the engine's own
 settings.
 
@@ -279,7 +283,7 @@ graphics card. GitHub uses this one.
 
 ## Not there yet
 
-Passkeys and security keys, sidebars of extensions, page translation, and printing.
+Page translation, and printing.
 Requests of pages for these are declined.
 
 ## Licence

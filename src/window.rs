@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A browser window, laid out as GNOME Web is: one header bar with the address in the middle and tabs below it.
 //! In a narrow window the bar goes to the bottom, with its buttons in a row below it, and bookmarks slide in from the side.
-use crate::{app, closed, dialogs, downloads, engine, extensions, ffi, keyboard, library, location::Location, preferences, shortcuts, store::{self, Style}, tab::{self, Tab}, tab_drag, tab_list::TabList, tab_strip::{self, TabStrip}, theme, tiny_tabs};
+use crate::{app, bookmarks_bar, closed, dialogs, downloads, engine, extensions, ffi, keyboard, library, location::Location, preferences, screenshot, shortcuts, side_panel, store::{self, Style}, tab::{self, Tab}, tab_drag, tab_list::TabList, tab_strip::{self, TabStrip}, theme, tiny_tabs};
 use adw::prelude::*;
 use gtk::{gio, glib};
 use std::{cell::{Cell, RefCell}, rc::Rc, time::{Duration, Instant}};
@@ -35,6 +35,9 @@ pub struct Inner {
     find_count: gtk::Label,
     sidebar: adw::OverlaySplitView,
     bookmarks: library::Bookmarks,
+    bookmarks_bar: bookmarks_bar::Bar,
+    /// Around the pages, with the sidebar of an extension next to them.
+    pub side_place: gtk::Box,
     header: adw::HeaderBar,
     header_places: [adw::Bin; 2],
     /// The buttons of the header bar, which a narrow window has at the bottom.
@@ -235,10 +238,15 @@ impl Window {
         toolbar.add_top_bar(&strip.root);
         toolbar.add_top_bar(&header_places[0]);
         toolbar.add_top_bar(&bar_place);
+        let bookmarks_bar = bookmarks_bar::Bar::new();
+        toolbar.add_top_bar(&bookmarks_bar.root);
         toolbar.add_top_bar(&find_bar);
         toolbar.add_bottom_bar(&header_places[1]);
         toolbar.add_bottom_bar(&bottom_buttons);
-        toolbar.set_content(Some(&toasts));
+        toasts.set_hexpand(true);
+        let side_place = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        side_place.append(&toasts);
+        toolbar.set_content(Some(&side_place));
         let overview = adw::TabOverview::builder().view(&tabs).child(&toolbar).enable_new_tab(true).secondary_menu(&menu(&[
             &[("_New Window", "app.new-window"), ("New _Incognito Window", "app.new-private-window")],
             &[("Reopen Closed _Tab", "win.reopen-tab")],
@@ -274,7 +282,7 @@ impl Window {
 
         let this = Window(Rc::new(Inner {
             window, toasts, private, closing: Cell::new(false), order: Default::default(), shown_last: Default::default(), gone: Default::default(), last_closed: Default::default(), tab_list, extensions, tabs, shown: Default::default(), overview, toolbar, location, find_bar, find_entry, find_case, find_count,
-            sidebar, bookmarks, header, header_places, header_buttons: [start, end], bottom_buttons, restore, menu_buttons, downloads_buttons,
+            sidebar, bookmarks, bookmarks_bar, side_place, header, header_places, header_buttons: [start, end], bottom_buttons, restore, menu_buttons, downloads_buttons,
             narrow: Cell::new(false), bar, bar_place, new_tab, strip, chip, address_clamp: clamp, address_place, style: Cell::new(Style::Gnome), styled, forward, library, corners, reload_moved: Cell::new(false), menu_tab: RefCell::new(None), resizing: Default::default(), reported: Default::default(), reporting: Default::default(),
         }));
         for on in [true, false] {
@@ -376,6 +384,7 @@ impl Window {
         add("bookmarks", |w| w.sidebar.set_show_sidebar(!w.sidebar.shows_sidebar()));
         add("history", library::show_history);
         add("downloads", library::show_downloads);
+        add("screenshot", |w| if let Some(tab) = w.current() { screenshot::start(&tab) });
         fn open(w: &Window, address: &str) {
             w.current().filter(Tab::is_start_page).unwrap_or_else(|| w.add_tab(None, true)).load(address);
         }
@@ -577,7 +586,12 @@ impl Window {
             glib::Propagation::Stop
         });
         for property in ["is-active", "fullscreened", "maximized", "suspended", "default-width", "default-height"] {
-            let changed = self.weakly(|window, ()| window.report_soon());
+            let changed = self.weakly(move |window, ()| {
+                window.report_soon();
+                if property == "default-width" {
+                    side_panel::arrange(window);
+                }
+            });
             self.window.connect_notify_local(Some(property), move |_, _| changed(()));
         }
         let shown = self.weakly(|window, ()| window.report_soon());
@@ -606,7 +620,7 @@ impl Window {
             let shown = window.toolbar.reveals_top_bars();
             let near = |height: i32| if shown { height.max(5) as f64 } else { 5.0 };
             let at_edge = if window.narrow.get() { y >= window.window.height() as f64 - near(window.toolbar.bottom_bar_height()) } else { y <= near(window.toolbar.top_bar_height()) };
-            let menu_open = window.menu_buttons.iter().chain(&window.downloads_buttons).chain([&window.tab_list.button]).any(|button| button.is_active()) || window.extensions.has_open_list() || extensions::has_popup();
+            let menu_open = window.menu_buttons.iter().chain(&window.downloads_buttons).chain([&window.tab_list.button]).any(|button| button.is_active()) || window.extensions.has_open_list() || window.bookmarks_bar.has_open_list() || extensions::has_popup();
             window.show_bars(at_edge || menu_open || window.location.is_busy() || window.find_bar.is_search_mode());
         });
         let motion = gtk::EventControllerMotion::new();
@@ -739,6 +753,8 @@ impl Window {
             }
         }
         self.location.set_whole(beside);
+        self.bookmarks_bar.show(store::flag("bookmarks-bar", false) && !narrow);
+        side_panel::arrange(self);
         self.strip.root.set_visible(beside);
         let controls = !narrow && !self.window.is_fullscreen();
         self.strip.show_controls(controls);
@@ -765,6 +781,7 @@ impl Window {
             }
         }
         app::windows_will_close(std::slice::from_ref(self));
+        side_panel::close_all(self);
         self.closing.set(true);
         self.order.replace(self.all_tabs().iter().map(|tab| tab.root.clone().upcast()).collect());
         self.shown_last.set(self.tabs.selected_page().map_or(0, |page| self.tabs.page_position(&page) as usize));
@@ -1052,13 +1069,14 @@ impl Window {
     fn show_state(&self, tab: &Tab) {
         self.extensions.update(self);
         extensions::dismiss_popup_for_other(self, tab.view());
+        side_panel::update(self);
         let enable = |name: &str, on: bool| if let Some(action) = self.window.lookup_action(name).and_downcast::<gio::SimpleAction>() {
             action.set_enabled(on);
         };
         let has_page = tab.view() != 0;
         enable("back", tab.has(engine::CAN_GO_BACK));
         enable("forward", tab.has(engine::CAN_GO_FORWARD));
-        for name in ["reload", "reload-bypass-cache", "find", "view-source", "bookmark", "security"] {
+        for name in ["reload", "reload-bypass-cache", "find", "view-source", "bookmark", "security", "screenshot"] {
             enable(name, has_page);
         }
         let zoom = (tab.zoom.get() * 100.0).round() as i64;
@@ -1112,6 +1130,7 @@ impl Window {
             }
         }
         self.window.set_fullscreened(on);
+        side_panel::arrange(self);
     }
 
     /// Adds a bookmark for the page if there is none yet, and shows it to be changed.
@@ -1139,5 +1158,6 @@ impl Window {
     pub fn bookmarks_changed(&self) {
         self.refresh_all_tabs();
         self.bookmarks.fill(self);
+        self.bookmarks_bar.fill();
     }
 }

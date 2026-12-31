@@ -88,6 +88,20 @@ typedef enum {
     GB_EVENT_PICTURE_PRESS,    /* a whether the page keeps the press that it got last to itself */
     GB_EVENT_POINTER_LOCK,     /* a whether the page has the mouse for itself */
     GB_EVENT_SPELLING,         /* the next context menu is for a misspelled word: s1 the word, s2 guesses in lines */
+    GB_EVENT_SIDEBAR_OPEN,     /* id its view, a the window, s1 extension */
+    GB_EVENT_SIDEBAR_SHOW,     /* a whether it is seen */
+    GB_EVENT_SIDEBAR_CLOSE,
+    GB_EVENT_PLACES,           /* id, a what an extension wants (GbPlaces). For the history: s1 text, b/c the first and last time in ms, d the most pages.
+                                  For a tab to restore: b whether it is a certain one, c which */
+    GB_EVENT_PASSKEY_CHOICE,   /* id, a WebView::PasskeyChoiceKind, s1 site, s2 JSON names */
+    GB_EVENT_SECURITY_KEY,     /* id, a whether it is for a new passkey, s1 site, data/b a QR code, with a byte for each module */
+    GB_EVENT_PHONE_PROMPT,     /* a WebView::PhonePromptState */
+    GB_EVENT_PIN,              /* id, a WebView::PinPromptReason, s1 site */
+    GB_EVENT_PASSKEY_DISMISS,  /* id the question that is over, or 0 for any */
+    GB_EVENT_PASSKEY_MESSAGE,  /* a WebView::PasskeyMessage, s1 site */
+    GB_EVENT_SCREENSHOT,       /* the user wants to take one */
+    GB_EVENT_SNAPSHOT,         /* data/a/b/c: as for GB_EVENT_FAVICON, or none: what is seen of the page */
+    GB_EVENT_SAVED,            /* s1 what it is, s2 path */
 } GbEventKind;
 
 enum { GB_STATE_LOADING = 1, GB_STATE_BACK = 2, GB_STATE_FORWARD = 4, GB_STATE_CRASHED = 8, GB_STATE_AUDIO = 16, GB_STATE_MUTED = 32 };
@@ -175,7 +189,12 @@ void gb_set_shortcuts(const char* shortcuts);
 void gb_install_extension(const char* path);
 void gb_extension_pin(const char* extension, bool pinned);
 void gb_extension_options(uint64_t view, const char* extension);
-void gb_extension_click(uint64_t view, const char* extension);
+void gb_extension_click(uint64_t view, const char* extension, bool sidebar);
+void gb_sidebar_opened(uint64_t view); /* after gb_popup_adopt */
+/* Of what is not in private windows. The time is in milliseconds. */
+void gb_history_visited(const char* url, const char* title, int64_t visits, int64_t time);
+void gb_history_removed(bool all, const char* const* urls, size_t count);
+void gb_closed_tabs_changed(void);
 void gb_extension_shortcut(uint64_t view, const char* shortcut);
 /* The items that extensions add to the last context menu, or to the menu of the button of one, as JSON. */
 char* gb_extension_menu(uint64_t view);
@@ -209,8 +228,10 @@ void gb_view_request_close(uint64_t view);
 void gb_active_view_changed(uint64_t view);
 
 typedef enum { GB_EDIT_UNDO, GB_EDIT_REDO, GB_EDIT_CUT, GB_EDIT_COPY, GB_EDIT_PASTE, GB_EDIT_PASTE_PLAIN, GB_EDIT_SELECT_ALL,
-    GB_EDIT_COPY_IMAGE, GB_EDIT_INSPECT, GB_EDIT_VIEW_SOURCE, GB_EDIT_SCREENSHOT } GbEdit;
+    GB_EDIT_COPY_IMAGE, GB_EDIT_INSPECT, GB_EDIT_VIEW_SOURCE, GB_EDIT_SCREENSHOT, GB_EDIT_SCREENSHOT_VISIBLE } GbEdit;
 void gb_view_edit(uint64_t view, GbEdit);
+void gb_view_take_snapshot(uint64_t view); /* the answer is GB_EVENT_SNAPSHOT */
+void gb_view_save_picture(uint64_t view, const uint8_t* pixels, int32_t width, int32_t height, size_t stride); /* a part of that one */
 typedef enum { GB_FOLLOW_HERE, GB_FOLLOW_NEW_TAB, GB_FOLLOW_NEW_WINDOW, GB_FOLLOW_PRIVATE_WINDOW, GB_FOLLOW_SAVE } GbFollow;
 /* Follows the link of the last context menu, or saves what it leads to. A menu is good for one of these. */
 void gb_view_follow_menu_link(uint64_t view, GbFollow);
@@ -266,6 +287,11 @@ void gb_answer_files(uint64_t id, const char* const* paths, size_t count);
 void gb_answer_color(uint64_t view, uint64_t id, bool picked, uint32_t argb);
 void gb_answer_select(uint64_t view, uint64_t id, int64_t item); /* -1 for none */
 void gb_answer_download_path(uint64_t id, const char* path);
+void gb_answer_passkey_choice(uint64_t id, int64_t index); /* -1 for none */
+void gb_answer_pin(uint64_t id, const char* pin); /* NULL cancels */
+typedef enum { GB_PLACES_IDLE_TIME, GB_PLACES_HISTORY, GB_PLACES_BOOKMARKS, GB_PLACES_CLOSED_TABS, GB_PLACES_RESTORE_TAB } GbPlaces;
+/* A number of seconds, JSON, or an error or NULL with the view of the tab. */
+void gb_answer_places(uint64_t id, GbPlaces what, const char* text, uint64_t number);
 void gb_answer_clipboard_text(uint64_t id, const char* text);
 void gb_answer_clipboard_item(uint64_t id, const char* const* types, const uint8_t* const* data, const size_t* sizes, size_t count);
 void gb_notification_result(uint64_t id, int32_t what); /* 0 shown, 1 clicked, 2 closed */

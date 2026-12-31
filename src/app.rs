@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The application: it starts the engine, and hands the engine's events to the tabs and windows.
-use crate::{APP_ID, closed, dialogs, downloads, engine::{self, Event, Kind}, extensions, ffi, media_controls, picture, preferences, shortcuts, start_page, store, tab::Tab, tab_drag, theme, window::Window};
+use crate::{APP_ID, bookmarks_bar, closed, dialogs, downloads, engine::{self, Event, Kind}, extensions, ffi, media_controls, picture, places, preferences, shortcuts, side_panel, start_page, store, tab::Tab, tab_drag, theme, window::Window};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::{cell::{Cell, RefCell}, path::PathBuf};
@@ -205,6 +205,7 @@ fn add_actions(app: &adw::Application) {
     });
     add("preferences", || if let Some(window) = active_window() { preferences::show(&window) });
     add("shortcuts", || if let Some(window) = active_window() { shortcuts::show(&window.window) });
+    add("bookmarks-bar", bookmarks_bar::toggle);
     add("about", || if let Some(window) = active_window() { about(&window) });
     let clicked = gio::SimpleAction::new("notification-clicked", Some(glib::VariantTy::UINT64));
     clicked.connect_activate(|_, id| {
@@ -359,12 +360,13 @@ pub fn tab_with_page(url: &str) -> Option<Tab> {
 /// What goes from the history also goes from the closed tabs, which would still tell of it.
 pub fn forget_page(url: &str) {
     store::forget(url);
+    places::forgotten([url.to_owned()].iter());
     closed::forget_pages(|page| page == url);
     forget_in_kept_session(|page| page == url);
     start_page::refresh();
 }
 pub fn forget_site(host: &str) {
-    store::forget_site(host);
+    places::forgotten(store::forget_site(host).iter());
     closed::forget_pages(|page| store::host(page) == host);
     forget_in_kept_session(|page| store::host(page) == host);
     start_page::refresh();
@@ -373,6 +375,7 @@ pub fn forget_site(host: &str) {
 pub fn forget_history_since(time: i64) {
     // One may have been closed before, and its page visited again since.
     let pages = store::forget_since(time);
+    if time <= 0 { places::all_forgotten() } else { places::forgotten(pages.iter()) }
     closed::forget_since(time, &pages);
     forget_in_kept_session(|page| pages.contains(page));
     start_page::refresh();
@@ -538,6 +541,13 @@ fn handle(event: Event) {
             }
             return;
         }
+        Kind::Saved => {
+            let Some(window) = active_window() else { return };
+            let toast = adw::Toast::builder().title(format!("{} saved", event.text())).use_markup(false).button_label("Open").build();
+            let file = gio::File::for_path(event.s2.unwrap_or_default());
+            toast.connect_button_clicked(move |_| gtk::FileLauncher::new(Some(&file)).launch(active_window().map(|window| window.window.clone()).as_ref(), gio::Cancellable::NONE, |_| ()));
+            return window.toasts.add_toast(toast);
+        }
         Kind::Quit => return quit(),
         // They also change on the engine's own settings page.
         Kind::Settings => {
@@ -550,6 +560,10 @@ fn handle(event: Event) {
         Kind::ExtensionIcon => return extensions::icon_arrived(event),
         Kind::Extensions => return extensions::changed(event),
         Kind::ExtensionShortcuts => return shortcuts::set_extension_keys(event.text(), event.s2.as_deref().unwrap_or("")),
+        Kind::Places => return places::asked(event),
+        Kind::SidebarOpen => return side_panel::open(event),
+        Kind::SidebarShow => return side_panel::show(event.view, event.a != 0),
+        Kind::SidebarClose => return side_panel::close(event.view),
         Kind::PopupOpen => return extensions::open_popup(event),
         Kind::PopupResize => return extensions::resize_popup(event.view, event.a, event.b),
         Kind::PopupShow => return extensions::show_popup(event.view, true),
@@ -573,9 +587,10 @@ fn handle(event: Event) {
     }
     // A tab can close while events for it are still on their way.
     let Some(tab) = tab_with_view(event.view) else {
-        if let Some(tab) = extensions::popup_tab(event.view).or_else(|| picture::tab(event.view)) {
+        if let Some(tab) = extensions::popup_tab(event.view).or_else(|| picture::tab(event.view)).or_else(|| side_panel::tab(event.view)) {
             match event.kind {
-                Kind::Close => if extensions::popup_tab(event.view).is_some() { extensions::dismiss_popup() },
+                Kind::Close if extensions::popup_tab(event.view).is_some() => extensions::dismiss_popup(),
+                Kind::Close => side_panel::close(event.view),
                 Kind::Visit | Kind::VisitTitle | Kind::Favicon | Kind::Activate | Kind::Fullscreen | Kind::FindResult | Kind::Discard => {}
                 _ => tab.handle(event),
             }
@@ -588,6 +603,7 @@ fn handle(event: Event) {
             tab.visited(event.text(), title);
             if !tab.private {
                 store::visit(event.text(), title);
+                places::visited(event.text());
             }
         }
         Kind::VisitTitle if !tab.private => store::retitle(event.text(), event.s2.as_deref().unwrap_or("")),

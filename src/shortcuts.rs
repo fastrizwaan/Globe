@@ -53,8 +53,10 @@ pub const SECTIONS: &[(&str, &[Action])] = &[
     ]),
     ("General", &[
         action("win.bookmarks", "Bookmarks", &["<Control><Alt>b"], false),
+        action("app.bookmarks-bar", "Bookmarks Bar", &["<Control><Shift>b"], false),
         action("win.history", "History", &["<Control>h"], false),
         action("win.downloads", "Downloads", &["<Control>j", "<Control><Shift>y"], false),
+        action("win.screenshot", "Take Screenshot", &["<Control><Shift>s"], false),
         action("win.menu", "Main Menu", &["F10"], false),
         action("app.preferences", "Preferences", &["<Control>comma"], false),
         action("app.shortcuts", "Keyboard Shortcuts", &["<Control>question"], false),

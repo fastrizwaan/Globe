@@ -12,7 +12,7 @@ fn origin(tab: &Tab) -> String {
 }
 
 /// Shows a dialog, and calls back once with the ID of the response.
-fn present(tab: &Tab, dialog: &adw::AlertDialog, answer: impl Fn(&str) + 'static) {
+pub fn present(tab: &Tab, dialog: &adw::AlertDialog, answer: impl Fn(&str) + 'static) {
     app::show_tab(tab);
     dialog.connect_response(None, move |_, response| answer(response));
     dialog.connect_closed({
@@ -29,7 +29,7 @@ fn present(tab: &Tab, dialog: &adw::AlertDialog, answer: impl Fn(&str) + 'static
     dialog.present(Some(&tab.root));
 }
 
-fn dialog(heading: &str, body: &str, cancel: Option<&str>, accept: &str) -> adw::AlertDialog {
+pub fn dialog(heading: &str, body: &str, cancel: Option<&str>, accept: &str) -> adw::AlertDialog {
     let dialog = adw::AlertDialog::new(Some(heading), Some(body));
     if let Some(cancel) = cancel {
         dialog.add_response("cancel", cancel);
@@ -461,7 +461,7 @@ pub fn context_menu(tab: &Tab, event: Event) {
         section(vec![
             ("select-all", "Select _All", true, edit(6)),
             ("bookmark", "_Bookmark Page", !store::is_bookmarked(&tab.url.borrow()), window("win.bookmark")),
-            ("screenshot", "_Take Screenshot", true, edit(10)),
+            ("screenshot", "_Take Screenshot…", true, window("win.screenshot")),
             ("source", "_View Source", true, edit(9)),
         ]);
     }

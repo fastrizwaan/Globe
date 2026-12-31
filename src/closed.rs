@@ -3,7 +3,7 @@
 //!
 //! The windows that are open when Globe closes are in the last session instead. They come from there, either as windows
 //! or, if those should not reopen by themselves, as the first ones in this list.
-use crate::{app, start_page, store, tab, window::Window};
+use crate::{app, ffi, start_page, store, tab, window::Window};
 use gtk::{gdk, glib};
 use std::cell::{Cell, RefCell};
 
@@ -85,6 +85,7 @@ fn changed() {
         store::save_closed(&entries.iter().filter(|entry| !entry.in_session).map(|entry| (entry.pages(), entry.time)).collect::<Vec<_>>());
     });
     app::windows().iter().for_each(|window| window.tab_list.closed_changed());
+    unsafe { ffi::gb_closed_tabs_changed() };
 }
 
 /// Adds the tabs of a window, or a single tab.
@@ -154,6 +155,22 @@ pub fn reopen(window: &Window, id: Option<u64>) {
     let place = if empty.is_some() || window.has_no_tabs() { window.clone() } else { app::new_empty_window(false) };
     place.fill(&pages, selected, empty.as_ref());
     place.present();
+}
+
+/// Opens a tab that was closed by itself for an extension: the last one, unless it says which.
+pub fn restore_tab(id: Option<u64>) -> Option<tab::Tab> {
+    let id = entries().iter().rev().find(|entry| entry.tabs.len() == 1 && id.is_none_or(|id| entry.id == id))?.id;
+    let entry = take(Some(id))?;
+    let usable = |window: &Window| !window.private && !window.closing.get();
+    let window = app::active_window().filter(usable).or_else(|| app::windows().into_iter().rev().find(usable));
+    let new = window.is_none();
+    let window = window.unwrap_or_else(|| app::new_empty_window(false));
+    let tab = window.add_tab(None, true);
+    tab.load(&entry.tabs[0].page.url);
+    if new {
+        window.present();
+    }
+    Some(tab)
 }
 
 fn forget(goes: impl Fn(&Entry, &Tab) -> bool) {

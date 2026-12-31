@@ -62,6 +62,7 @@ try:
     open(out + '/config/user-dirs.dirs', 'w').write(f'XDG_DOWNLOAD_DIR="{out}/downloads"\n'); env['XDG_CONFIG_HOME'] = out + '/config'
     env['XDG_DATA_HOME'] = out + ('/data' if 'unique' in name_of_steps else '/xdg')
     if 'unique' not in name_of_steps: env.setdefault('GLOBE_DATA_DIR', out + '/data')
+    if 'passkeys' in name_of_steps: start([sys.executable, root + '/tests/fake_keyring.py'], 'keyring.log'); time.sleep(.5)
     if 'desktop' in name_of_steps: start([sys.executable, root + '/tests/fake_desktop.py'], 'fake.log'); time.sleep(.5)
     binary = os.environ.get('GLOBE', root + '/target/debug/globe')
     app = start([binary, *args], 'app.log')

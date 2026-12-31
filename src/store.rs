@@ -311,6 +311,16 @@ pub fn search_history(text: &str, limit: i64) -> Vec<(Page, i64)> {
     let filter: String = (1..=words.len()).map(|i| format!(" AND (url LIKE ?{i} ESCAPE '\\' OR title LIKE ?{i} ESCAPE '\\')")).collect();
     query(&format!("SELECT url, title, last_visit FROM pages WHERE 1{filter} ORDER BY last_visit DESC LIMIT {limit}"), rusqlite::params_from_iter(words))
 }
+/// The same for an extension, between two times in milliseconds. With the number of visits, and the last one in seconds.
+pub fn search_visits(text: &str, since: i64, until: i64, limit: i64) -> Vec<(Page, i64, i64)> {
+    // No visit is known to be earlier than at the end of its second.
+    let found = search_history(text, -1).into_iter().filter(|(_, time)| time * 1000 + 999 >= since && time * 1000 <= until).take(limit.max(0) as usize);
+    found.filter_map(|(page, time)| Some((visits(&page.url)?.1, page, time))).map(|(visits, page, time)| (page, visits, time)).collect()
+}
+/// The title of a page, how often it was visited, and when last, in seconds.
+pub fn visits(url: &str) -> Option<(String, i64, i64)> {
+    with(|store| log(store.history.query_row("SELECT title, visits, last_visit FROM pages WHERE url = ?1", [url], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?))).optional())).flatten()
+}
 /// The same for the location entry, with the pages that are visited most in front.
 pub fn suggest(text: &str, limit: usize) -> Vec<Page> {
     let mut found = search_history(text, 200);
@@ -362,13 +372,14 @@ pub fn forget(url: &str) {
     with(|store| log(store.history.execute("DELETE FROM pages WHERE url = ?1", [url])));
     forget_unused_icons();
 }
-/// Forgets all pages of a website.
-pub fn forget_site(host: &str) {
-    let pages = query("SELECT url, title, visits FROM pages", []);
-    with(|store| for (page, _) in pages.iter().filter(|(page, _)| self::host(&page.url) == host) {
-        log(store.history.execute("DELETE FROM pages WHERE url = ?1", [&page.url]));
+/// Forgets all pages of a website. Returns their addresses.
+pub fn forget_site(host: &str) -> Vec<String> {
+    let pages: Vec<String> = query("SELECT url, title, visits FROM pages", []).into_iter().map(|(page, _)| page.url).filter(|url| self::host(url) == host).collect();
+    with(|store| for url in &pages {
+        log(store.history.execute("DELETE FROM pages WHERE url = ?1", [url]));
     });
     forget_unused_icons();
+    pages
 }
 /// Forgets the pages visited since a time, in seconds. Returns their addresses.
 pub fn forget_since(time: i64) -> HashSet<String> {

@@ -69,7 +69,11 @@ unsafe extern "C" {
     pub fn gb_install_extension(path: S);
     pub fn gb_extension_pin(extension: S, pinned: bool);
     pub fn gb_extension_options(view: u64, extension: S);
-    pub fn gb_extension_click(view: u64, extension: S);
+    pub fn gb_extension_click(view: u64, extension: S, sidebar: bool);
+    pub fn gb_sidebar_opened(view: u64);
+    pub fn gb_history_visited(url: S, title: S, visits: i64, time: i64);
+    pub fn gb_history_removed(all: bool, urls: *const S, count: usize);
+    pub fn gb_closed_tabs_changed();
     pub fn gb_extension_shortcut(view: u64, shortcut: S);
     pub fn gb_extension_menu(view: u64) -> *mut c_char;
     pub fn gb_extension_button_menu(view: u64, extension: S) -> *mut c_char;
@@ -117,6 +121,8 @@ unsafe extern "C" {
     pub fn gb_view_request_close(view: u64);
     pub fn gb_active_view_changed(view: u64);
     pub fn gb_view_edit(view: u64, edit: c_int);
+    pub fn gb_view_take_snapshot(view: u64);
+    pub fn gb_view_save_picture(view: u64, pixels: *const u8, width: i32, height: i32, stride: usize);
     pub fn gb_view_follow_menu_link(view: u64, how: c_int);
     pub fn gb_view_follow_menu_media(view: u64, how: c_int);
     pub fn gb_view_menu_media(view: u64, what: c_int);
@@ -154,6 +160,9 @@ unsafe extern "C" {
     pub fn gb_answer_color(view: u64, id: u64, picked: bool, argb: u32);
     pub fn gb_answer_select(view: u64, id: u64, item: i64);
     pub fn gb_answer_download_path(id: u64, path: S);
+    pub fn gb_answer_passkey_choice(id: u64, index: i64);
+    pub fn gb_answer_pin(id: u64, pin: S);
+    pub fn gb_answer_places(id: u64, what: i32, text: S, number: u64);
     pub fn gb_answer_clipboard_text(id: u64, text: S);
     pub fn gb_answer_clipboard_item(id: u64, types: *const S, data: *const *const u8, sizes: *const usize, count: usize);
     pub fn gb_notification_result(id: u64, what: i32);

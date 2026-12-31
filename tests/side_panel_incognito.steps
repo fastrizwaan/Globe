@@ -1,0 +1,7 @@
+# An extension that is not allowed in incognito windows shows no sidebar there.
+wait 4
+key ctrl+shift+n
+wait 2.5
+key alt+shift+y
+wait 2
+shot incognito
