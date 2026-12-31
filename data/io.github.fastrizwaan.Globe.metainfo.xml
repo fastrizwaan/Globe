@@ -89,6 +89,15 @@
     <control>touch</control>
   </supports>
   <releases>
+    <release version="0.9.1" date="2026-12-31">
+      <description>
+        <ul>
+          <li>Sliders on pages, such as the volume of videos on Reddit, still work after a right-click</li>
+          <li>The menu of a video or audio plays, mutes and loops it, sets its speed, and shows its controls or a video in fullscreen</li>
+          <li>“Save Link As…” suggests a proper name for pages whose address ends with a slash, instead of “download”</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.9.0" date="2026-12-30">
       <description>
         <ul>
