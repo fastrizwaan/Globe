@@ -89,6 +89,13 @@
     <control>touch</control>
   </supports>
   <releases>
+    <release version="0.10.1" date="2026-12-31">
+      <description>
+        <ul>
+          <li>The engine is Ladybird 2026.53.1</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.10.0" date="2026-12-31">
       <description>
         <ul>
