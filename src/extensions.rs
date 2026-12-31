@@ -49,7 +49,7 @@ thread_local! {
     static ACTIONS: RefCell<Rc<Vec<Action>>> = RefCell::default();
     static REPORTED: RefCell<String> = const { RefCell::new(String::new()) };
     static POPUP: RefCell<Option<Rc<Popup>>> = const { RefCell::new(None) };
-    static PROMPTS: RefCell<HashMap<(u64, bool), adw::AlertDialog>> = RefCell::new(HashMap::new());
+    static PROMPTS: RefCell<HashMap<u64, adw::AlertDialog>> = RefCell::new(HashMap::new());
 }
 
 fn text(value: &Value) -> String {
@@ -509,7 +509,7 @@ const TESTED: [&str; 11] = [
 /// Asks whether an extension is to be installed, or may do more than it could. Nothing happens unless the user says so.
 pub fn ask(event: Event) {
     let (id, installs, signed, updates) = (event.id, event.a != 0, event.b != 0, event.c != 0);
-    let answer = move |accepted: bool| unsafe { ffi::gb_answer_extension(id, installs, accepted) };
+    let answer = move |accepted: bool| unsafe { ffi::gb_answer_yes_no(id, accepted) };
     let Some(window) = app::active_window() else { return answer(false) };
     // It would cover the question, and take the first click.
     dismiss_popup();
@@ -548,15 +548,15 @@ pub fn ask(event: Event) {
         all.append(&trust);
     }
     dialog.set_extra_child(Some(&all));
-    dialog.connect_response(None, move |_, response| if PROMPTS.with_borrow_mut(|prompts| prompts.remove(&(id, installs))).is_some() {
+    dialog.connect_response(None, move |_, response| if PROMPTS.with_borrow_mut(|prompts| prompts.remove(&id)).is_some() {
         answer(response == "accept");
     });
-    PROMPTS.with_borrow_mut(|prompts| prompts.insert((id, installs), dialog.clone()));
+    PROMPTS.with_borrow_mut(|prompts| prompts.insert(id, dialog.clone()));
     dialog.present(Some(&window.window));
 }
 /// The extension no longer wants what it asked for.
 pub fn withdraw_prompt(id: u64) {
-    if let Some(dialog) = PROMPTS.with_borrow_mut(|prompts| prompts.remove(&(id, false))) {
+    if let Some(dialog) = PROMPTS.with_borrow_mut(|prompts| prompts.remove(&id)) {
         dialog.force_close();
     }
 }
@@ -637,6 +637,14 @@ pub fn window_request(event: Event) {
         "pin" => match find_tab(number("view")) {
             Some((window, tab)) => {
                 window.pin_tab(&tab, request["pinned"] == true);
+                done(Ok(0));
+            }
+            None => done(Err(GONE)),
+        },
+        // Its page has agreed to close.
+        "close" => match find_tab(number("view")) {
+            Some((window, tab)) => {
+                window.tab_was_closed(&tab);
                 done(Ok(0));
             }
             None => done(Err(GONE)),
