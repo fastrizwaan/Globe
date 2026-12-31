@@ -42,7 +42,7 @@ typedef enum {
     GB_EVENT_WITHDRAW_PICKER,  /* a kind (0 file, 1 color, 2 date) */
     GB_EVENT_SELECT,           /* id, a/b/c/d rect, s1 JSON items */
     GB_EVENT_CLOSE_SELECT,
-    GB_EVENT_CONTEXT_MENU,     /* a/b position, c flags (GB_MENU_*), s1 link, s2 image or media URL, s3 selected text */
+    GB_EVENT_CONTEXT_MENU,     /* a/b position, c flags (GB_MENU_*), s1 link, s2 image or media URL, s3 selected text, x speed of the media */
     GB_EVENT_FULLSCREEN,       /* a on */
     GB_EVENT_DOWNLOAD,         /* id, a status, b bytes, c total or -1, d private, s1 url, s2 path, s3 error */
     GB_EVENT_DOWNLOAD_REMOVED, /* id */
@@ -78,7 +78,10 @@ typedef enum {
 
 enum { GB_STATE_LOADING = 1, GB_STATE_BACK = 2, GB_STATE_FORWARD = 4, GB_STATE_CRASHED = 8, GB_STATE_AUDIO = 16, GB_STATE_MUTED = 32 };
 enum { GB_MENU_EDITABLE = 1, GB_MENU_IMAGE_COPY = 2, GB_MENU_INSPECT = 4, GB_MENU_IMAGE = 8, GB_MENU_MEDIA = 16, GB_MENU_LINK = 32,
-    GB_MENU_CAN_UNDO = 64, GB_MENU_CAN_REDO = 128, GB_MENU_EXTENSIONS = 256 };
+    GB_MENU_CAN_UNDO = 64, GB_MENU_CAN_REDO = 128, GB_MENU_EXTENSIONS = 256,
+    /* Of the media: */
+    GB_MENU_VIDEO = 512, GB_MENU_PLAYS = 1024, GB_MENU_MUTED = 2048, GB_MENU_CONTROLS = 4096, GB_MENU_LOOPS = 8192, GB_MENU_FILLS_SCREEN = 16384,
+    GB_MENU_SPEED = 32768 };
 
 typedef struct {
     int32_t kind;
@@ -195,6 +198,12 @@ typedef enum { GB_EDIT_UNDO, GB_EDIT_REDO, GB_EDIT_CUT, GB_EDIT_COPY, GB_EDIT_PA
 void gb_view_edit(uint64_t view, GbEdit);
 /* Follows the link of the last context menu: 0 in a new tab, 1 in a new window, 2 in a private window. */
 void gb_view_open_menu_link(uint64_t view, int32_t where);
+/* The same for its image, video or audio, and -1 for the tab itself. */
+void gb_view_open_menu_media(uint64_t view, int32_t where);
+typedef enum { GB_MEDIA_PLAY, GB_MEDIA_MUTE, GB_MEDIA_CONTROLS, GB_MEDIA_LOOP, GB_MEDIA_FULLSCREEN } GbMedia;
+/* Turns something of the media of the last context menu on or off. */
+void gb_view_menu_media(uint64_t view, GbMedia);
+void gb_view_menu_media_speed(uint64_t view, double speed);
 void gb_view_download(uint64_t view, const char* url);
 void gb_view_find(uint64_t view, const char* text, bool match_case);
 void gb_view_find_step(uint64_t view, int32_t direction);

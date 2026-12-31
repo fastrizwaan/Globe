@@ -11,7 +11,7 @@ thread_local! {
     static SAVE_PENDING: Cell<bool> = const { Cell::new(false) };
     /// The session is as it should come back, while the windows of it are closing.
     static SESSION_FROZEN: Cell<bool> = const { Cell::new(false) };
-    static ASK_FOR_DOWNLOAD: Cell<bool> = const { Cell::new(false) };
+    static ASK_FOR_DOWNLOAD: RefCell<Option<String>> = const { RefCell::new(None) };
     /// The last session was opened, so it may be replaced. Until then it is all there is of the user's tabs.
     static SESSION_OPENED: Cell<bool> = const { Cell::new(false) };
     static OWN_WINDOW: Cell<bool> = const { Cell::new(false) };
@@ -436,8 +436,9 @@ pub fn open_beside(tab: &Tab, url: &str, show: bool) {
         window.add_tab(Some(tab).filter(|tab| !tab.is_popup), show || tab.is_popup).load(url);
     }
 }
-pub fn ask_for_next_download() {
-    ASK_FOR_DOWNLOAD.set(true);
+/// The next download is one that the user wants to save from this address.
+pub fn ask_for_next_download(url: &str) {
+    ASK_FOR_DOWNLOAD.replace(Some(url.to_owned()));
 }
 
 fn save_session_now() {

@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Media</title>
+<style>body { margin: 0; font: 20px sans-serif } video { display: block; width: 500px; height: 300px; background: #000 } a { display: inline-block; height: 40px }</style>
+<video src="video.webm" autoplay muted loop></video>
+<a href="/some/post/?a=1">A page</a><br><a href="/file.bin?a=1">A file</a>
+<script>
+const video = document.querySelector('video');
+const tell = () => fetch('/log?' + encodeURIComponent(`video ${video.paused ? 'paused' : 'plays'} ${video.muted ? 'muted' : 'loud'} loop ${video.loop} controls ${video.controls} speed ${video.playbackRate}`));
+for (const kind of ['pause', 'volumechange', 'ratechange'])
+    video.addEventListener(kind, tell);
+new MutationObserver(tell).observe(video, { attributes: true, attributeFilter: ['loop', 'controls'] });
+</script>

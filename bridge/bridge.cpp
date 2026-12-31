@@ -78,6 +78,8 @@ struct View {
     bool visible { false };
     double scale { 1 };
     Optional<Web::HTML::PreparedNavigationDescriptor> menu_link;
+    Optional<Web::HTML::PreparedNavigationDescriptor> menu_media;
+    Optional<String> menu_image_type;
     Vector<WebView::ExtensionMenu> extension_menus;
 };
 
@@ -677,13 +679,27 @@ public:
         if (request.kind == WebView::ContextMenuKind::Image && request.navigation.has_value()) {
             flags |= GB_MENU_IMAGE;
             event.s2(request.navigation->url.serialize().to_byte_string());
-        } else if (request.media.has_value() && request.media->media_url.has_value()) {
+        } else if (request.media.has_value()) {
+            auto const& media = *request.media;
             flags |= GB_MENU_MEDIA;
-            event.s2(request.media->media_url->serialize().to_byte_string());
+            flags |= media.is_video ? GB_MENU_VIDEO : 0;
+            flags |= media.is_playing ? GB_MENU_PLAYS : 0;
+            flags |= media.is_muted ? GB_MENU_MUTED : 0;
+            flags |= media.has_user_agent_controls ? GB_MENU_CONTROLS : 0;
+            flags |= media.is_looping ? GB_MENU_LOOPS : 0;
+            flags |= media.is_fullscreen ? GB_MENU_FILLS_SCREEN : 0;
+            if (media.playback_rate.has_value()) {
+                flags |= GB_MENU_SPEED;
+                event.x(*media.playback_rate);
+            }
+            if (media.media_url.has_value())
+                event.s2(media.media_url->serialize().to_byte_string());
         }
         if (request.selected_text.has_value())
             event.s3(request.selected_text->to_byte_string());
         view->menu_link = move(request.link_navigation);
+        view->menu_media = move(request.navigation);
+        view->menu_image_type = move(request.image_mime_type);
         flags |= request.extension_menus.is_empty() ? 0 : GB_MENU_EXTENSIONS;
         view->extension_menus = move(request.extension_menus);
         event.nums(request.widget_position.x(), request.widget_position.y(), flags).send();
@@ -1299,23 +1315,44 @@ void gb_view_edit(uint64_t id, GbEdit edit)
     case GB_EDIT_SCREENSHOT: return s_hub->async_view_take_and_save_screenshot(id, WebView::ViewImplementation::ScreenshotType::Full);
     }
 }
-void gb_view_open_menu_link(uint64_t id, int32_t where)
+static void open_from_menu(u64 id, Optional<Web::HTML::PreparedNavigationDescriptor> View::* what, int32_t where)
 {
     HUB_OR_RETURN();
     auto* view = find(id);
-    if (!view || !view->menu_link.has_value())
+    if (!view || !(view->*what).has_value())
         return;
-    auto navigation = view->menu_link.release_value();
-    if (where == 0)
+    auto navigation = (view->*what).release_value();
+    if (where < 0)
+        s_hub->async_view_load_navigation(id, move(navigation));
+    else if (where == 0)
         s_hub->async_view_open_navigation_in_new_tab(id, move(navigation), Web::HTML::ActivateTab::No);
     else
         s_hub->async_view_open_navigation_in_new_window(id, move(navigation), where == 2 || view->is_private ? WebView::IsPrivate::Yes : WebView::IsPrivate::No);
 }
+void gb_view_open_menu_link(uint64_t id, int32_t where) { open_from_menu(id, &View::menu_link, where); }
+void gb_view_open_menu_media(uint64_t id, int32_t where) { open_from_menu(id, &View::menu_media, where); }
+void gb_view_menu_media(uint64_t id, GbMedia what)
+{
+    HUB_OR_RETURN();
+    using Action = WebView::ContextMenuMediaAction;
+    static constexpr Action actions[] = { Action::TogglePlay, Action::ToggleMute, Action::ToggleControls, Action::ToggleLoop, Action::ToggleFullscreen };
+    s_hub->async_view_do_context_menu_media_action(id, actions[what]);
+}
+void gb_view_menu_media_speed(uint64_t id, double speed)
+{
+    HUB_OR_RETURN();
+    s_hub->async_view_set_context_menu_media_playback_rate(id, speed);
+}
 void gb_view_download(uint64_t id, char const* text)
 {
     HUB_OR_RETURN();
-    if (auto url = parse(text); url.has_value())
-        s_hub->async_view_download_url(id, *url, true, {});
+    auto url = parse(text);
+    if (!url.has_value())
+        return;
+    // The type of an image gives its name an ending, if the address has none.
+    auto* view = find(id);
+    auto is_image = view && view->menu_media.has_value() && view->menu_media->url == *url;
+    s_hub->async_view_download_url(id, *url, true, is_image ? view->menu_image_type : Optional<String> {});
 }
 void gb_view_find(uint64_t id, char const* text, bool match_case)
 {

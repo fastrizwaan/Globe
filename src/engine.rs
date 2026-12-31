@@ -54,6 +54,13 @@ pub const MENU_LINK: i64 = 32;
 pub const MENU_CAN_UNDO: i64 = 64;
 pub const MENU_CAN_REDO: i64 = 128;
 pub const MENU_EXTENSIONS: i64 = 256;
+pub const MENU_VIDEO: i64 = 512;
+pub const MENU_PLAYS: i64 = 1024;
+pub const MENU_MUTED: i64 = 2048;
+pub const MENU_CONTROLS: i64 = 4096;
+pub const MENU_LOOPS: i64 = 8192;
+pub const MENU_FILLS_SCREEN: i64 = 16384;
+pub const MENU_SPEED: i64 = 32768;
 
 #[derive(Debug)]
 pub struct Event {

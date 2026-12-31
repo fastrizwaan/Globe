@@ -277,6 +277,36 @@ fn selected_address(text: &str) -> Option<String> {
     engine::url_from_input(text).filter(|url| url.starts_with("https://") || url.starts_with("http://"))
 }
 
+/// Whether media is a file of its own. A page can also put it together from parts, or name a list of them.
+fn is_file(url: &str) -> bool {
+    let path = url.split(['?', '#']).next().unwrap_or_default().to_ascii_lowercase();
+    (path.starts_with("https://") || path.starts_with("http://")) && !path.ends_with(".m3u8") && !path.ends_with(".mpd")
+}
+
+/// How fast media plays, for its menu.
+fn speed_row(view: u64, speed: f64) -> gtk::Box {
+    let row = gtk::Box::builder().spacing(12).margin_start(34).margin_end(12).build();
+    let slider = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.25, 4.0, 0.25);
+    slider.set_value(speed);
+    slider.set_hexpand(true);
+    slider.set_width_request(130);
+    slider.update_property(&[gtk::accessible::Property::Label("Speed")]);
+    let text = |speed: f64| format!("{speed:.2}×");
+    let value = gtk::Label::builder().label(text(speed)).width_chars(5).xalign(1.0).css_classes(["dim-label", "numeric"]).build();
+    row.append(&gtk::Label::new(Some("Speed")));
+    row.append(&slider);
+    row.append(&value);
+    let last = Cell::new(speed);
+    slider.connect_value_changed(move |slider| {
+        let speed = (slider.value() * 4.0).round() / 4.0;
+        if last.replace(speed) != speed {
+            value.set_label(&text(speed));
+            unsafe { ffi::gb_view_menu_media_speed(view, speed) };
+        }
+    });
+    row
+}
+
 pub fn context_menu(tab: &Tab, event: Event) {
     let view = event.view;
     let flags = event.c;
@@ -300,10 +330,10 @@ pub fn context_menu(tab: &Tab, event: Event) {
         Box::new(move || page.clipboard().set_text(&text))
     };
     let save = |url: &str| -> Box<dyn Fn()> {
-        let url = engine::c(url);
+        let url = url.to_owned();
         Box::new(move || {
-            app::ask_for_next_download();
-            unsafe { ffi::gb_view_download(view, url.as_ptr()) };
+            app::ask_for_next_download(&url);
+            unsafe { ffi::gb_view_download(view, engine::c(&url).as_ptr()) };
         })
     };
     let open = |url: &str| -> Box<dyn Fn()> {
@@ -324,17 +354,48 @@ pub fn context_menu(tab: &Tab, event: Event) {
         ]);
         section(vec![("copy-link", "_Copy Link", true, copy(link)), ("save-link", "_Save Link As…", true, save(link))]);
     }
-    if let Some(source) = event.s2.as_deref() {
-        let (open_label, save_label, copy_label) = if flags & engine::MENU_IMAGE != 0 {
-            ("Open _Image in New Tab", "Save I_mage As…", "Copy Image _Address")
-        } else {
-            ("Open _Media in New Tab", "Save _Media As…", "Copy Media _Address")
-        };
+    if flags & engine::MENU_MEDIA != 0 {
+        let has = |flag: i64| flags & flag != 0;
+        let turn = |what: i32| -> Box<dyn Fn()> { Box::new(move || unsafe { ffi::gb_view_menu_media(view, what) }) };
         section(vec![
-            ("open-image", open_label, true, open(source)),
-            ("save-image", save_label, true, save(source)),
+            ("play", if has(engine::MENU_PLAYS) { "_Pause" } else { "_Play" }, true, turn(0)),
+            ("mute", if has(engine::MENU_MUTED) { "Un_mute" } else { "_Mute" }, true, turn(1)),
+            ("controls", if has(engine::MENU_CONTROLS) { "Hide _Controls" } else { "Show _Controls" }, true, turn(2)),
+        ]);
+        let more = gio::Menu::new();
+        let repeat = gio::SimpleAction::new_stateful("loop", None, &has(engine::MENU_LOOPS).to_variant());
+        repeat.connect_activate(move |_, _| unsafe { ffi::gb_view_menu_media(view, 3) });
+        actions.add_action(&repeat);
+        more.append(Some("_Loop"), Some("page.loop"));
+        if has(engine::MENU_SPEED) {
+            let place = gio::MenuItem::new(None, None);
+            place.set_attribute_value("custom", Some(&"speed".to_variant()));
+            more.append_item(&place);
+        }
+        menu.append_section(None, &more);
+        if has(engine::MENU_VIDEO) {
+            section(vec![("video-fullscreen", if has(engine::MENU_FILLS_SCREEN) { "Exit _Fullscreen" } else { "_Fullscreen" }, true, turn(4))]);
+        }
+        if let Some(source) = event.s2.as_deref() {
+            let (open_label, here_label, save_label, copy_label) = if has(engine::MENU_VIDEO) {
+                ("Open Video in New _Tab", "_Open Video", "_Save Video As…", "Copy Video _Address")
+            } else {
+                ("Open Audio in New _Tab", "_Open Audio", "_Save Audio As…", "Copy Audio _Address")
+            };
+            let show = |place: i32| -> Box<dyn Fn()> { Box::new(move || unsafe { ffi::gb_view_open_menu_media(view, place) }) };
+            section(vec![
+                ("open-media", open_label, true, show(0)),
+                ("open-media-here", here_label, true, show(-1)),
+                ("save-media", save_label, is_file(source), save(source)),
+                ("copy-address", copy_label, true, copy(source)),
+            ]);
+        }
+    } else if let Some(source) = event.s2.as_deref() {
+        section(vec![
+            ("open-image", "Open _Image in New Tab", true, open(source)),
+            ("save-image", "Save I_mage As…", true, save(source)),
             ("copy-image", "Cop_y Image", flags & engine::MENU_IMAGE_COPY != 0, edit(7)),
-            ("copy-address", copy_label, true, copy(source)),
+            ("copy-address", "Copy Image _Address", true, copy(source)),
         ]);
     }
     let selection = event.s3.clone().filter(|text| !text.trim().is_empty());
@@ -390,6 +451,9 @@ pub fn context_menu(tab: &Tab, event: Event) {
     }
 
     let popover = gtk::PopoverMenu::from_model(Some(&menu));
+    if flags & engine::MENU_SPEED != 0 {
+        popover.add_child(&speed_row(view, event.x), "speed");
+    }
     popover.set_has_arrow(false);
     popover.set_halign(gtk::Align::Start);
     popover.set_position(gtk::PositionType::Bottom);
@@ -404,16 +468,29 @@ pub fn downloads_folder() -> std::path::PathBuf {
     folder
 }
 
-/// Decides where a download goes.
-pub fn download_path(event: Event, ask: bool) {
+/// A name for what is at an address that ends with a slash, for which the engine has none. That is nearly always a page.
+fn name_of_folder(url: &str) -> Option<String> {
+    let path = url.split(['?', '#']).next()?;
+    let (_, path) = path.split_once("://").filter(|(scheme, _)| ["http", "https"].contains(scheme))?;
+    if path.contains('/') && !path.ends_with('/') {
+        return None;
+    }
+    let last = path.trim_end_matches('/').rsplit('/').next().filter(|last| !last.is_empty())?;
+    let last = glib::Uri::unescape_string(last, None).map_or_else(|| last.to_owned(), Into::into);
+    Some(format!("{}.html", last.replace('/', "_")))
+}
+
+/// Decides where a download goes. The user is asked if it is one to save from the address given.
+pub fn download_path(event: Event, asked: Option<String>) {
     use std::{cell::RefCell, collections::HashSet, path::{Path, PathBuf}};
     thread_local!(static TAKEN: RefCell<HashSet<PathBuf>> = RefCell::default());
     let id = event.id;
     // The name comes from the site, so only its last part counts, and it cannot make a hidden file.
     let name = Path::new(event.text()).file_name().map(|name| name.to_string_lossy().trim_start_matches('.').to_owned())
         .filter(|name| !name.is_empty()).unwrap_or_else(|| "download".into());
+    let name = asked.as_deref().and_then(name_of_folder).unwrap_or(name);
     let folder = downloads_folder();
-    if ask || store::flag("ask-download", false) {
+    if asked.is_some() || store::flag("ask-download", false) {
         let picker = gtk::FileDialog::builder().title("Save As").initial_name(&name).initial_folder(&gio::File::for_path(&folder)).build();
         let window = app::active_window().map(|window| window.window.clone());
         picker.save(window.as_ref(), gio::Cancellable::NONE, move |result| {
@@ -455,4 +532,26 @@ pub fn security(window: &Window, tab: &Tab) {
         window.add_tab(None, true).load("about:settings");
     });
     dialog.present(Some(&window.window));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_what_has_no_name() {
+        let name = |url| name_of_folder(url).unwrap_or_default();
+        assert_eq!(name("https://example.com/r/Urdu/a_post/?share=1/2"), "a_post.html");
+        assert_eq!(name("https://example.com/"), "example.com.html");
+        assert_eq!(name("https://example.com/a%20b%2Fc/"), "a b_c.html");
+        assert_eq!(name("https://example.com/film.mp4?x=/"), "");
+        assert_eq!(name("blob:https://example.com/1234"), "");
+    }
+
+    #[test]
+    fn knows_files() {
+        assert!(is_file("https://example.com/film.mp4?a=1"));
+        assert!(!is_file("https://example.com/list.M3U8?a=1"));
+        assert!(!is_file("blob:https://example.com/1234"));
+    }
 }

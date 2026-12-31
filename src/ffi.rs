@@ -119,6 +119,9 @@ unsafe extern "C" {
     pub fn gb_active_view_changed(view: u64);
     pub fn gb_view_edit(view: u64, edit: c_int);
     pub fn gb_view_open_menu_link(view: u64, place: i32);
+    pub fn gb_view_open_menu_media(view: u64, place: i32);
+    pub fn gb_view_menu_media(view: u64, what: c_int);
+    pub fn gb_view_menu_media_speed(view: u64, speed: f64);
     pub fn gb_view_download(view: u64, url: S);
     pub fn gb_view_find(view: u64, text: S, match_case: bool);
     pub fn gb_view_find_step(view: u64, direction: i32);
