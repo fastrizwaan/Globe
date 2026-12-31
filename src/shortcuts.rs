@@ -24,7 +24,7 @@ pub const SECTIONS: &[(&str, &[Action])] = &[
         action("win.reopen-tab", "Reopen Closed Tab", &["<Control><Shift>t"], true),
         action("win.next-tab", "Next Tab", &["<Control>Page_Down", "<Control>Tab"], true),
         action("win.previous-tab", "Previous Tab", &["<Control>Page_Up", "<Control><Shift>Tab"], true),
-        action("win.overview", "View Open Tabs", &["<Control><Shift>o"], true),
+        action("win.overview", "View All Tabs", &["<Control><Shift>o"], true),
         action("win.search-tabs", "Search Tabs", &["<Control><Shift>a"], true),
         action("app.new-window", "New Window", &["<Control>n"], true),
         action("app.new-private-window", "New Incognito Window", &["<Control><Shift>n", "<Control><Shift>p"], true),

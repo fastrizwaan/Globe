@@ -13,7 +13,7 @@ wait 3
 shot light
 key ctrl+comma
 wait 1
-click 760 614
+click 760 669
 wait 1
 key Down
 key Down

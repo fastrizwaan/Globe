@@ -218,11 +218,23 @@ fn theme_row(title: &str, names: [&str; 3], key: &'static str) -> adw::ComboRow 
 }
 
 /// Whether windows look like those of GNOME, or have the tabs, sizes and colors of another browser.
-fn style_row() -> adw::ComboRow {
+fn style_row(overview: &adw::SwitchRow) -> adw::ComboRow {
     let row = adw::ComboRow::builder().title("Application Style").subtitle("How tabs, the toolbar and the address look")
         .model(&gtk::StringList::new(&["GNOME", "Chrome", "Edge", "Firefox"])).selected(Style::ALL.iter().position(|style| *style == store::style()).unwrap_or(0) as u32).build();
-    row.connect_selected_notify(|row| {
+    row.connect_selected_notify(glib::clone!(#[weak] overview, move |row| {
         store::set("layout", Style::ALL[row.selected() as usize].name());
+        overview.set_active(store::shows_overview_button());
+        app::windows().iter().for_each(Window::lay_out);
+    }));
+    row
+}
+
+/// It follows the style until the user changes it.
+fn overview_row() -> adw::SwitchRow {
+    let row = adw::SwitchRow::builder().title("Show View All Tabs Button").subtitle("Opens an overview with pictures of all tabs")
+        .active(store::shows_overview_button()).build();
+    row.connect_active_notify(|row| if row.is_active() != store::shows_overview_button() {
+        store::set("overview-button", row.is_active());
         app::windows().iter().for_each(Window::lay_out);
     });
     row
@@ -496,7 +508,9 @@ fn switch(title: &str, subtitle: &str, key: &'static str, default: bool) -> adw:
 
 pub fn show(window: &Window) {
     let general = adw::PreferencesGroup::builder().title("General").build();
-    general.add(&style_row());
+    let overview = overview_row();
+    general.add(&style_row(&overview));
+    general.add(&overview);
     let names: Vec<_> = store::SEARCH_ENGINES.iter().map(|engine| engine.name).collect();
     let current = store::SEARCH_ENGINES.iter().position(|engine| engine.name == store::search_engine().name).unwrap_or(0);
     let search = adw::ComboRow::builder().title("Search Engine").model(&gtk::StringList::new(&names)).selected(current as u32).build();

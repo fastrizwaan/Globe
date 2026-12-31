@@ -2,7 +2,7 @@
 wait 4
 key ctrl+comma
 wait 1.5
-click 590 499
+click 590 554
 wait 1.5
 shot page
 click 500 168

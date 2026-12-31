@@ -4,7 +4,7 @@ wait 1.5
 shot start
 key ctrl+comma
 wait 0.8
-click 600 616
+click 600 671
 wait 0.5
 key Up
 key Return
@@ -14,7 +14,7 @@ wait 0.8
 shot switched
 key ctrl+comma
 wait 0.8
-click 600 616
+click 600 671
 wait 0.5
 key Up
 key Up

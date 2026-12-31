@@ -13,7 +13,8 @@ for steps; do
   # What they type must not go to a search engine.
   case ${STYLE:-$n} in *edge*) layout=edge;; *firefox*) layout=firefox;; *chrome*|*unique*) layout=chrome;; *) layout=gnome;; esac
   case $n in *wide*) size='"window-width": 900, "window-height": 700, ';; *) size=;; esac # for two windows next to each other
-  mkdir -p "$out/$n/data"; echo "{$size\"layout\": \"$layout\", \"search-suggestions\": ${SUGGESTIONS:-false}}" > "$out/$n/data/settings.json"
+  # The button for the overview is in all of them, so that the others are where the scenarios click.
+  mkdir -p "$out/$n/data"; echo "{$size\"layout\": \"$layout\", \"overview-button\": true, \"search-suggestions\": ${SUGGESTIONS:-false}}" > "$out/$n/data/settings.json"
   case $n in *places*|*bookmarks_bar*) sed "s|127.0.0.1/|127.0.0.1:$port/|g" "$here/bookmarks.json" > "$out/$n/data/bookmarks.json";; esac
   case $n in *bar_many*) python3 -c "import json; print(json.dumps([{'url': f'http://127.0.0.1:$port/{n}', 'title': f'Bookmark Number {n}'} for n in range(40)]))" > "$out/$n/data/bookmarks.json"; sed -i 's/{/{"bookmarks-bar": true, /' "$out/$n/data/settings.json";; esac
   (python3 "$here/server.py" $port > "$out/$n.log" & server=$!

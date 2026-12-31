@@ -27,6 +27,8 @@ const SWIPE: f64 = 150.0;
 const SWIPE_BEGINS: f64 = 10.0;
 const RESIZE_WAIT: Duration = Duration::from_millis(100);
 const REPAINT_WAIT: Duration = Duration::from_millis(500);
+/// For the window to draw without a page that was hidden, before the page's own surface goes away.
+const HIDDEN_WAIT: Duration = Duration::from_millis(200);
 const BUFFER_WAIT: Duration = Duration::from_millis(30);
 const REPAINT_TRIES: u32 = 6;
 const FRAME_RATE: f64 = 60.0;
@@ -144,6 +146,8 @@ mod imp {
         pub on_frame: RefCell<Option<Box<dyn Fn()>>>,
         /// Hands frames to the compositor of the desktop where that is possible, rather than drawing them into the window.
         pub offload: gtk::GraphicsOffload,
+        /// Whether the overview is on the screen, which needs all pages in the window.
+        pub in_overview: Cell<bool>,
         /// The shade of the pixel under the page, which is another one each time that the page is drawn.
         pub shade: Cell<bool>,
         /// Keeps the screen on for the page.
@@ -228,6 +232,7 @@ mod imp {
         fn map(&self) {
             self.parent_map();
             self.obj().follow_window();
+            self.obj().update_offload();
             let view = self.view.get();
             if view != 0 {
                 unsafe { ffi::gb_view_set_visible(view, true) };
@@ -244,6 +249,7 @@ mod imp {
             }
             self.obj().stop_glide();
             self.parent_unmap();
+            glib::timeout_add_local_once(HIDDEN_WAIT, glib::clone!(#[weak(rename_to = page)] self.obj(), move || page.update_offload()));
         }
 
         fn realize(&self) {
@@ -411,6 +417,7 @@ impl PageView {
             widget.imp().frame.replace(Some(frame));
             widget.imp().last_frame.set(Some(Instant::now()));
             widget.imp().preview.take();
+            widget.update_offload();
             widget.check_size();
             widget.redraw();
             if let Some(callback) = &*widget.imp().on_frame.borrow() {
@@ -443,8 +450,19 @@ impl PageView {
     }
 
     /// GTK has nothing to make a small picture for the overview from while the compositor of the desktop shows the page.
-    pub fn set_hands_over_frames(&self, on: bool) {
-        self.imp().offload.set_enabled(if on { gtk::GraphicsOffloadEnabled::Enabled } else { gtk::GraphicsOffloadEnabled::Disabled });
+    pub fn set_in_overview(&self, on: bool) {
+        self.imp().in_overview.set(on);
+        self.update_offload();
+    }
+
+    /// Only a page on the screen may have a surface of its own, and only for frames in GPU memory. With each frame of the
+    /// window, GTK asks the desktop to tell when to draw every such surface again. The desktop never answers for one that
+    /// shows nothing, but does so for all at once when the surface goes away. After some minutes of video beside a few
+    /// other tabs, that was more than fits into the connection, and the desktop closed it.
+    fn update_offload(&self) {
+        let imp = self.imp();
+        let on = self.is_mapped() && !imp.in_overview.get() && imp.frame.borrow().as_ref().is_some_and(|frame| frame.texture.is::<gdk::DmabufTexture>());
+        imp.offload.set_enabled(if on { gtk::GraphicsOffloadEnabled::Enabled } else { gtk::GraphicsOffloadEnabled::Disabled });
     }
 
     fn window_id(&self) -> u64 {

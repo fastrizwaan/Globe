@@ -163,6 +163,10 @@ pub fn style() -> Style {
     let name = text("layout");
     Style::ALL.into_iter().find(|style| Some(style.name()) == name.as_deref()).unwrap_or(Style::Chrome)
 }
+/// Other browsers have no button for an overview of the tabs, so only the style of GNOME does unless the user says otherwise.
+pub fn shows_overview_button() -> bool {
+    flag("overview-button", !style().is_strip())
+}
 pub fn flag(key: &str, default: bool) -> bool {
     with(|store| store.settings[key].as_bool().unwrap_or(default))
 }

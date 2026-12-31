@@ -42,6 +42,7 @@ pub struct Inner {
     header_places: [adw::Bin; 2],
     /// The buttons of the header bar, which a narrow window has at the bottom.
     header_buttons: [gtk::Box; 2],
+    overview_button: gtk::Button,
     bottom_buttons: gtk::Revealer,
     restore: gtk::Button,
     menu_buttons: [gtk::MenuButton; 2],
@@ -167,7 +168,8 @@ impl Window {
         end.append(&extensions.root);
         end.append(&extensions.lists[0]);
         end.append(&downloads_buttons[0]);
-        end.append(&button("view-grid-symbolic", "View Open Tabs", "win.overview"));
+        let overview_button = button("view-grid-symbolic", "View All Tabs", "win.overview");
+        end.append(&overview_button);
         let library = button("globe-library-symbolic", "Bookmarks", "win.bookmarks");
         end.append(&library);
         // The other layout has a picture in the header bar for this.
@@ -190,7 +192,7 @@ impl Window {
         let bottom = gtk::Box::builder().homogeneous(true).css_classes(["toolbar"]).build();
         let below = [button("go-previous-symbolic", "Back", "win.back"), button("go-next-symbolic", "Forward", "win.forward")];
         below.iter().for_each(|button| bottom.append(button));
-        bottom.append(&adw::TabButton::builder().view(&tabs).action_name("win.overview").tooltip_text("View Open Tabs").build());
+        bottom.append(&adw::TabButton::builder().view(&tabs).action_name("win.overview").tooltip_text("View All Tabs").build());
         bottom.append(&button("globe-library-symbolic", "Bookmarks", "win.bookmarks"));
         bottom.append(&extensions.lists[1]);
         bottom.append(&menu_buttons[1]);
@@ -282,7 +284,7 @@ impl Window {
 
         let this = Window(Rc::new(Inner {
             window, toasts, private, closing: Cell::new(false), order: Default::default(), shown_last: Default::default(), gone: Default::default(), last_closed: Default::default(), tab_list, extensions, tabs, shown: Default::default(), overview, toolbar, location, find_bar, find_entry, find_case, find_count,
-            sidebar, bookmarks, bookmarks_bar, side_place, header, header_places, header_buttons: [start, end], bottom_buttons, restore, menu_buttons, downloads_buttons,
+            sidebar, bookmarks, bookmarks_bar, side_place, header, header_places, header_buttons: [start, end], overview_button, bottom_buttons, restore, menu_buttons, downloads_buttons,
             narrow: Cell::new(false), bar, bar_place, new_tab, strip, chip, address_clamp: clamp, address_place, style: Cell::new(Style::Gnome), styled, forward, library, corners, reload_moved: Cell::new(false), menu_tab: RefCell::new(None), resizing: Default::default(), reported: Default::default(), reporting: Default::default(),
         }));
         for on in [true, false] {
@@ -518,7 +520,7 @@ impl Window {
         self.overview.connect_open_notify(move |overview| {
             if overview.is_open() {
                 if let Some(inner) = weak.upgrade() {
-                    Window(inner).all_tabs().iter().for_each(|tab| tab.page.set_hands_over_frames(false));
+                    Window(inner).all_tabs().iter().for_each(|tab| tab.page.set_in_overview(true));
                 }
                 return;
             }
@@ -527,7 +529,7 @@ impl Window {
             glib::timeout_add_local_once(OVERVIEW_CLOSES, move || if let Some(inner) = weak.upgrade()
                 && !inner.overview.is_open()
             {
-                Window(inner).all_tabs().iter().for_each(|tab| tab.page.set_hands_over_frames(true));
+                Window(inner).all_tabs().iter().for_each(|tab| tab.page.set_in_overview(false));
             });
         });
         let weak = Rc::downgrade(&self.0);
@@ -739,6 +741,7 @@ impl Window {
             // The icon of websites without one is not the same.
             self.all_tabs().iter().for_each(|tab| self.tab_changed(tab));
         }
+        self.overview_button.set_visible(store::shows_overview_button());
         for corner in &self.corners {
             corner.set_visible(style == Style::Edge && !narrow && !self.window.is_fullscreen());
         }

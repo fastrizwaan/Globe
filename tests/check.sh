@@ -5,7 +5,7 @@ here=$(dirname "$(realpath "$0")"); out=$(realpath -m "$1") failed=0
 export GLOBE=$2
 mkdir -p "$out/steps"
 # A software renderer needs more time at the start.
-for name in dialogs input narrow_touch flick_touch flick_scaled_touch flick_pad flick_wheel forget tabs agent_phone shortcuts extension extension_windows slider_chrome media_chrome desktop_chrome pointer_chrome pointer_small_chrome spelling_chrome answers_chrome places side_panel side_panel_incognito passkeys_chrome passkeys_gone_chrome screenshot_chrome; do sed '0,/^wait .*/s//wait 12/' "$here/$name.steps" > "$out/steps/$name.steps"; done
+for name in dialogs input narrow_touch flick_touch flick_scaled_touch flick_pad flick_wheel forget tabs agent_phone shortcuts extension extension_windows slider_chrome media_chrome desktop_chrome pointer_chrome pointer_small_chrome spelling_chrome answers_chrome places side_panel side_panel_incognito passkeys_chrome passkeys_gone_chrome screenshot_chrome backlog_video; do sed '0,/^wait .*/s//wait 12/' "$here/$name.steps" > "$out/steps/$name.steps"; done
 expect() { # <scenario> <line>...
   name=$1; shift
   for line; do
@@ -45,6 +45,7 @@ try() {
       pointer_small_chrome) expect pointer_small_chrome 'page: small window$' 'page: small window gone, video plays' 'the app is still running';;
       media_chrome) expect media_chrome 'page: video paused muted loop true controls false speed 1$' 'page: video paused loud loop true controls false' 'page: video paused loud loop true controls true' 'page: video paused loud loop false controls true speed 1$' 'page: video paused loud loop false controls true speed (1\.|2)' 'the app is still running';;
       tabs) expect tabs 'the app exited with 0';;
+      backlog_video) expect backlog_video 'surfaces .* none pile up' 'the app is still running';;
     esac
   done
 }
@@ -63,6 +64,7 @@ try "$out/steps/spelling_chrome.steps" "$out/steps/answers_chrome.steps"
 try "$out/steps/places.steps" "$out/steps/side_panel.steps"
 try "$out/steps/passkeys_chrome.steps" "$out/steps/screenshot_chrome.steps"
 try "$out/steps/side_panel_incognito.steps" "$out/steps/passkeys_gone_chrome.steps"
+try "$out/steps/backlog_video.steps"
 if [ $failed = 1 ]; then
   echo "Once more:$bad"; again=$(printf '%s\n' $bad | sort -u); failed=0
   for name in $again; do try "$out/steps/$name.steps"; done

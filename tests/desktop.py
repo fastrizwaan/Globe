@@ -56,7 +56,7 @@ try:
     env.update(WAYLAND_DISPLAY=name, GDK_BACKEND='wayland', GSETTINGS_BACKEND='memory', GTK_A11Y='none')
     env.pop('DISPLAY', None)
     if 'input' in name_of_steps: env['GTK_IM_MODULE'] = 'gtk-im-context-simple' # composes by itself, as there is no IBus here
-    if 'keyboard' in name_of_steps: env['WAYLAND_DEBUG'] = '1' # tells in app.log what the desktop is asked for
+    if 'keyboard' in name_of_steps or 'backlog' in name_of_steps: env['WAYLAND_DEBUG'] = '1' # tells in app.log what the desktop is asked for
     # Downloads of the test must not end up in the user's folder.
     os.makedirs(out + '/config', exist_ok=True); os.makedirs(out + '/downloads', exist_ok=True)
     open(out + '/config/user-dirs.dirs', 'w').write(f'XDG_DOWNLOAD_DIR="{out}/downloads"\n'); env['XDG_CONFIG_HOME'] = out + '/config'
@@ -156,7 +156,7 @@ try:
             try: print('second process exited with', p.wait(6))
             except subprocess.TimeoutExpired: print('second process is still running')
         elif cmd == 'shot': shot(rest)
-        elif cmd == 'sh': print(f'$ {rest}\n' + subprocess.run(rest, shell=True, capture_output=True, text=True, env=dict(env, OUT=out)).stdout.rstrip())
+        elif cmd == 'sh': print(f'$ {rest}\n' + subprocess.run(rest, shell=True, capture_output=True, text=True, env=dict(env, OUT=out, TESTS=root + '/tests')).stdout.rstrip())
         else: print('unknown step', line)
     if app.poll() is None: print('the app is still running'); app.terminate()
     else: print('the app exited with', app.returncode)

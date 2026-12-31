@@ -18,7 +18,8 @@ Globe is an independent project, not made or endorsed by the Ladybird Browser In
 - **Tabs that shrink**, down to their icon, so that more than 33 fit in a window of normal size
 - **A preview of the page** when you point at a tab
 - **A list of all tabs** with a search, and the tabs you closed last (Ctrl+Shift+A). There is also an overview with
-  pictures of the pages
+  pictures of the pages (Ctrl+Shift+O). Preferences, Show View All Tabs Button adds a button for it, which the style of
+  GNOME has anyway
 - **An address bar that says what Enter does**: it is the first suggestion, which is highlighted. Below it are your open tabs, bookmarks,
   history, and suggestions of the search engine. For these, what you type is sent to it, but not in incognito windows, and
   not for addresses. Preferences, Search Suggestions turns them off

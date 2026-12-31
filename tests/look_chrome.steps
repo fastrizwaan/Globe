@@ -23,11 +23,12 @@ wait 3.5
 shot restarted
 key ctrl+comma
 wait 1
+move 600 600
 scroll 6
 wait .6
 shot preferences
 # The button that removes it.
-click 714 311
+click 714 366
 wait 1
 shot removed
 sh ls $OUT/data/themes; grep '"theme"' $OUT/data/settings.json
