@@ -286,6 +286,9 @@ graphics card. GitHub uses this one.
 Page translation, and printing.
 Requests of pages for these are declined.
 
+With PipeWire 1.6 or newer, pages cannot share the screen and probably not use a camera, until
+[Ladybird fixes this](https://github.com/LadybirdBrowser/ladybird/issues/21391).
+
 ## Licence
 
 Globe is free software under the [GNU General Public License](LICENSE), version 3 or later.
