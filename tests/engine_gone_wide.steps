@@ -1,0 +1,12 @@
+# The engine dies. One window asks to restart, and a page that is opened in the other one leads there.
+wait 5
+key ctrl+n
+wait 2
+sh pkill -KILL -f "ladybird-hub.*$OUT/data"
+wait 1.5
+click 613 213
+wait 1
+text 127.0.0.1:PORT/second.html
+key Return
+wait 1.5
+shot asked

@@ -23,18 +23,8 @@ fn panel(button: &gtk::Button, content: &impl IsA<gtk::Widget>, class: &str) -> 
 /// has to agree to that, and often does not after a shortcut that went to the page first: it closes the popover at once.
 fn close_outside(popover: &gtk::Popover, button: &gtk::Button) {
     popover.set_autohide(false);
-    let clicks = gtk::GestureClick::builder().button(0).propagation_phase(gtk::PropagationPhase::Capture).build();
-    clicks.connect_pressed(glib::clone!(#[weak] popover, #[weak] button, move |clicks, _, x, y| {
-        let Some(root) = button.root() else { return };
-        let outside = clicks.current_event().and_then(|event| event.surface()) == root.surface();
-        // The button closes it as well.
-        let on_button = button.compute_bounds(&root).is_some_and(|bounds| bounds.contains_point(&gtk::graphene::Point::new(x as f32, y as f32)));
-        if outside && !on_button {
-            popover.popdown();
-        }
-    }));
-    popover.connect_map(glib::clone!(#[strong] clicks, move |popover| if let Some(root) = popover.root() { root.add_controller(clicks.clone()) }));
-    popover.connect_unmap(move |_| if let Some(root) = clicks.widget() { root.remove_controller(&clicks) });
+    // The button closes it as well.
+    close_with_clicks(popover, button, |button, x, y| button.root().and_then(|root| button.compute_bounds(&root)).is_some_and(|bounds| bounds.contains_point(&gtk::graphene::Point::new(x, y))));
     let focus = gtk::EventControllerFocus::new();
     focus.connect_leave(glib::clone!(#[weak] popover, move |_| {
         // While another window is in front, this one keeps its focus.
@@ -43,6 +33,19 @@ fn close_outside(popover: &gtk::Popover, button: &gtk::Button) {
         }
     }));
     popover.add_controller(focus);
+}
+
+/// Closes a popover of a widget with a click anywhere else in the window, except where this says that it stays.
+pub fn close_with_clicks<W: IsA<gtk::Widget> + glib::clone::Downgrade<Weak = glib::WeakRef<W>>>(popover: &gtk::Popover, of: &W, stays: impl Fn(&W, f32, f32) -> bool + 'static) {
+    let clicks = gtk::GestureClick::builder().button(0).propagation_phase(gtk::PropagationPhase::Capture).build();
+    clicks.connect_pressed(glib::clone!(#[weak] popover, #[weak] of, move |clicks, _, x, y| {
+        let outside = of.root().is_some_and(|root| clicks.current_event().and_then(|event| event.surface()) == root.surface());
+        if outside && !stays(&of, x as f32, y as f32) {
+            popover.popdown();
+        }
+    }));
+    popover.connect_map(glib::clone!(#[strong] clicks, move |popover| if let Some(root) = popover.root() { root.add_controller(clicks.clone()) }));
+    popover.connect_unmap(move |_| if let Some(root) = clicks.widget() { root.remove_controller(&clicks) });
 }
 
 /// Gives the focus back to the page, unless something else has it by now.

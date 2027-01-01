@@ -1,0 +1,8 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Seen</title>
+<body style="margin:0;height:100vh"><script>
+const name = location.hash.slice(1) || 'first', say = text => fetch('/log?' + encodeURIComponent(name + ' ' + text));
+document.title = name; document.body.append(name);
+let times = 0;
+document.onvisibilitychange = () => { if (document.hidden) times++; say(`window ${times} ${document.visibilityState}`); };
+onclick = () => say('clicked');
+</script>

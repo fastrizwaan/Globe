@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What pages ask of the user: dialogs, pickers, menus and permissions.
-use crate::{app, engine::{self, Event, Kind}, extensions, ffi, store, tab::Tab, window::Window};
+use crate::{address_panels, app, engine::{self, Event, Kind}, extensions, ffi, store, tab::Tab, window::Window};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use serde_json::Value;
@@ -198,16 +198,22 @@ pub fn pick_date(tab: &Tab, event: Event) {
     });
 }
 
-fn show_popover(tab: &Tab, popover: &gtk::Popover, x: i64, y: i64, width: i64, height: i64) {
+/// A part of the page, of which the engine told in pixels of the screen.
+fn area(tab: &Tab, x: i64, y: i64, width: i64, height: i64) -> gdk::Rectangle {
     let scale = tab.page.scale();
     let place = |value: i64| (value as f64 / scale) as i32;
+    gdk::Rectangle::new(place(x), place(y), place(width).max(1), place(height).max(1))
+}
+
+fn show_popover(tab: &Tab, popover: &gtk::Popover, x: i64, y: i64, width: i64, height: i64) {
     popover.set_parent(&tab.page);
-    popover.set_pointing_to(Some(&gdk::Rectangle::new(place(x), place(y), place(width).max(1), place(height).max(1))));
+    popover.set_pointing_to(Some(&area(tab, x, y, width, height)));
     tab.close_popover();
     tab.popover.replace(Some(popover.clone()));
     popover.connect_closed({
         let tab = tab.clone();
         move |popover| {
+            tab.suggestions.borrow_mut().take_if(|current| current.popover == *popover);
             tab.popover.borrow_mut().take_if(|current| current == popover);
             // The menu item that closed the popover still has to run its action.
             let popover = popover.clone();
@@ -217,15 +223,22 @@ fn show_popover(tab: &Tab, popover: &gtk::Popover, x: i64, y: i64, width: i64, h
     popover.popup();
 }
 
+/// A list below a text field, which can change with every letter that is typed.
+pub struct Suggestions {
+    popover: gtk::Popover,
+    scroller: gtk::ScrolledWindow,
+    question: Rc<Cell<u64>>,
+}
+
 pub fn select(tab: &Tab, event: Event) {
-    let (view, id) = (event.view, event.id);
+    let (view, id, suggests) = (event.view, event.id, event.x != 0.0);
     let items: Value = serde_json::from_str(event.text()).unwrap_or_default();
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Browse).css_classes(["navigation-sidebar"]).build();
     let ids = Rc::new(std::cell::RefCell::new(Vec::<i64>::new()));
     let mut chosen = None;
     let mut add = |text: &str, id: i64, enabled: bool, selected: bool, class: &str| {
-        let label = gtk::Label::builder().label(text).xalign(0.0).css_classes([class]).build();
-        let row = gtk::ListBoxRow::builder().child(&label).sensitive(enabled).selectable(id >= 0).activatable(id >= 0).build();
+        let label = gtk::Label::builder().label(text).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(80).css_classes([class]).build();
+        let row = gtk::ListBoxRow::builder().child(&label).focusable(!suggests).sensitive(enabled).selectable(id >= 0).activatable(id >= 0).build();
         list.append(&row);
         ids.borrow_mut().push(id);
         if selected {
@@ -246,21 +259,70 @@ pub fn select(tab: &Tab, event: Event) {
             option(item);
         }
     }
-    let scroller = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true)
-        .propagate_natural_width(true).max_content_height(360).child(&list).build();
-    let popover = gtk::Popover::builder().child(&scroller).position(gtk::PositionType::Bottom).css_classes(["menu"]).build();
-    popover.set_has_arrow(false);
     if let Some(row) = &chosen {
         list.select_row(Some(row));
+    }
+    let tab_ = Rc::downgrade(&tab.0);
+    list.connect_row_activated(move |_, row| {
+        unsafe { ffi::gb_answer_select(view, id, ids.borrow()[row.index() as usize]) };
+        if let Some(tab) = tab_.upgrade().map(Tab) {
+            tab.close_popover();
+        }
+    });
+    if suggests {
+        return suggest(tab, &list, chosen, &event);
+    }
+    let popover = gtk::Popover::builder().child(&scroller(&list)).position(gtk::PositionType::Bottom).css_classes(["menu"]).build();
+    popover.set_has_arrow(false);
+    if let Some(row) = &chosen {
         row.grab_focus();
     }
-    let answer = Rc::new(Cell::new(-1));
-    list.connect_row_activated(glib::clone!(#[weak] popover, #[strong] answer, move |_, row| {
-        answer.set(ids.borrow()[row.index() as usize]);
-        popover.popdown();
-    }));
-    popover.connect_closed(move |_| unsafe { ffi::gb_answer_select(view, id, answer.get()) });
+    // This is no answer any more if there was one already.
+    popover.connect_closed(move |_| unsafe { ffi::gb_answer_select(view, id, -1) });
     show_popover(tab, &popover, event.a, event.b, event.c, event.d);
+}
+
+fn scroller(list: &gtk::ListBox) -> gtk::ScrolledWindow {
+    gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true)
+        .propagate_natural_width(true).max_content_height(360).child(list).build()
+}
+
+/// Shows suggestions for a text field. The page keeps the keyboard for it, and chooses among them with the arrow keys itself.
+fn suggest(tab: &Tab, list: &gtk::ListBox, chosen: Option<gtk::ListBoxRow>, event: &Event) {
+    if list.first_child().is_none() {
+        return tab.close_popover();
+    }
+    let show_chosen = |scroller: &gtk::ScrolledWindow| if let Some(row) = chosen {
+        glib::idle_add_local_once(glib::clone!(#[weak] scroller, #[weak] list, move || if let Some(bounds) = row.compute_bounds(&list) {
+            scroller.vadjustment().clamp_page(bounds.y() as f64, (bounds.y() + bounds.height()) as f64);
+        }));
+    };
+    let width = (event.c as f64 / tab.page.scale()) as i32;
+    // Another popover for each letter would flicker.
+    let shown = tab.suggestions.borrow().as_ref().map(|shown| (shown.popover.clone(), shown.scroller.clone(), shown.question.clone()));
+    if let Some((popover, scroller, question)) = shown {
+        question.set(event.id);
+        scroller.set_child(Some(list));
+        popover.set_pointing_to(Some(&area(tab, event.a, event.b, event.c, event.d)));
+        popover.present();
+        return show_chosen(&scroller);
+    }
+    let scroller = scroller(list);
+    let popover = gtk::Popover::builder().child(&scroller).position(gtk::PositionType::Bottom).width_request(width.min(tab.page.width())).autohide(false).can_focus(false).css_classes(["menu", "page-suggestions"]).build();
+    popover.set_has_arrow(false);
+    let question = Rc::new(Cell::new(event.id));
+    let left = tab.page.connect_has_focus_notify(glib::clone!(#[weak] popover, move |page| if !page.has_focus() { popover.popdown() }));
+    let (page, view) = (tab.page.downgrade(), event.view);
+    popover.connect_closed({ let (question, left) = (question.clone(), Cell::new(Some(left))); move |_| {
+        unsafe { ffi::gb_answer_select(view, question.get(), -1) };
+        if let Some((page, left)) = page.upgrade().zip(left.take()) {
+            page.disconnect(left);
+        }
+    } });
+    address_panels::close_with_clicks(&popover, &tab.page, |_, _, _| false);
+    show_popover(tab, &popover, event.a, event.b, event.c, event.d);
+    show_chosen(&scroller);
+    tab.suggestions.replace(Some(Suggestions { popover, scroller, question }));
 }
 
 /// Where text that was selected on a page leads, if all of it is the address of a website.

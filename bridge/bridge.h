@@ -40,7 +40,7 @@ typedef enum {
     GB_EVENT_COLOR_PICKER,     /* id, a 0xAARRGGBB */
     GB_EVENT_DATE_PICKER,      /* id, s1 input type, s2 value */
     GB_EVENT_WITHDRAW_PICKER,  /* a kind (0 file, 1 color, 2 date) */
-    GB_EVENT_SELECT,           /* id, a/b/c/d rect, s1 JSON items */
+    GB_EVENT_SELECT,           /* id, a/b/c/d rect, s1 JSON items, x whether they are suggestions for a text field, which keeps the keyboard */
     GB_EVENT_CLOSE_SELECT,
     GB_EVENT_CONTEXT_MENU,     /* a/b position, c flags (GB_MENU_*), s1 link, s2 image or media URL, s3 selected text, x speed of the media */
     GB_EVENT_FULLSCREEN,       /* a on */

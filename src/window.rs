@@ -1097,6 +1097,8 @@ impl Window {
         let now = glib::real_time() / 1_000_000;
         for tab in self.shown.replace(Rc::downgrade(&tab.0)).upgrade().map(Tab).iter().chain([&tab]) {
             tab.last_shown.set(now);
+            // In the overview, neither of them comes to the screen or leaves it.
+            tab.page.update_seen();
         }
         if self.find_bar.is_search_mode() {
             self.find_bar.set_search_mode(false);

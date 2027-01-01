@@ -1,0 +1,14 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Suggestions</title>
+<style>body{margin:0}select,input{position:absolute;left:20px;width:300px;height:40px}#text{top:80px}</style>
+<select id="list"></select><input id="text" list="fruits">
+<datalist id="fruits"><option>apple<option>apricot<option>banana</datalist>
+<input id="many" list="numbers" style="top:600px"><datalist id="numbers"></datalist>
+<script>
+const say = text => fetch('/log?' + encodeURIComponent(text));
+// Half of a character, one that ends a text in C, and one that is longer than the window.
+for (const label of ['plain', 'half \uD800 of it', 'nothing \0 after', 'long '.repeat(100)]) list.append(new Option(label));
+for (let n = 1; n <= 40; n++) numbers.append(new Option('number ' + n, 'number ' + n));
+many.oninput = () => say('typed ' + many.value);
+list.onchange = () => say('chose ' + list.selectedIndex);
+text.oninput = () => say('typed ' + text.value);
+</script>

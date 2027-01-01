@@ -11,6 +11,8 @@ popover.suggestions list { background: none; }
 popover.suggestions row { padding: 9px 12px; border-radius: 9px; }
 popover.suggestions row:hover { background-color: alpha(currentColor, .04); }
 popover.suggestions row:selected { background-color: alpha(currentColor, .1); color: inherit; }
+/* The arrow keys mark one, although the page keeps the focus. */
+popover.menu.page-suggestions list row:selected { background-color: alpha(currentColor, .1); color: inherit; }
 popover.tab-list > contents { padding: 6px; }
 popover.tab-list list { background: none; }
 popover.tab-list label.heading { padding: 6px 9px; }

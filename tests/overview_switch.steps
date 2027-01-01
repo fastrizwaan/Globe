@@ -1,0 +1,25 @@
+# The overview shows all pages, but only the one of the selected tab is awake, also when another tab is picked there.
+wait 5
+key ctrl+l
+text 127.0.0.1:PORT/overview.html#first
+key Return
+wait 1.5
+key ctrl+t
+wait 0.5
+text 127.0.0.1:PORT/overview.html#second
+key Return
+wait 1.5
+key ctrl+shift+o
+wait 1.5
+shot open
+click 335 240
+wait 1.5
+shot switched
+click 600 400
+wait 0.6
+key ctrl+shift+o
+wait 1.2
+key Escape
+wait 1
+click 600 400
+wait 0.6

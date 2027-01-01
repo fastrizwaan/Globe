@@ -63,7 +63,22 @@ pub fn data_dir() -> PathBuf {
 }
 
 fn read(name: &str) -> Option<Value> {
-    serde_json::from_slice(&fs::read(data_dir().join(name)).ok()?).ok()
+    read_file(&data_dir().join(name))
+}
+/// One that cannot be understood is put aside, as the next change would replace it with an empty one.
+fn read_file(path: &Path) -> Option<Value> {
+    let error = match fs::read(path).map(|text| serde_json::from_slice(&text)) {
+        Ok(Ok(value)) => return Some(value),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
+        Ok(Err(error)) => error.to_string(),
+        Err(error) => error.to_string(),
+    };
+    let aside = (1..).map(|n| path.with_extension(format!("damaged-{n}.json"))).find(|aside| !aside.exists())?;
+    eprintln!("Globe: cannot read {}, which becomes {}: {error}", path.display(), aside.display());
+    if let Err(error) = fs::rename(path, &aside) {
+        eprintln!("Globe: cannot rename it: {error}");
+    }
+    None
 }
 
 /// Replaces a file in one step, so that a crash leaves either the old one or the new one.
@@ -120,7 +135,6 @@ fn page_from_json(value: &Value) -> Option<Page> {
 pub fn text(key: &str) -> Option<String> {
     with(|store| store.settings[key].as_str().map(String::from))
 }
-/// Whether windows look like those of Chrome, which they do unless the style of GNOME was chosen.
 /// How windows look. Except in the style of GNOME, the tabs are at the top.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Style {
@@ -519,4 +533,28 @@ pub fn save_closed(entries: &[(Pages, i64)]) {
 pub fn closed() -> Vec<(Pages, i64)> {
     let Some(Value::Array(entries)) = read("closed.json") else { return Vec::new() };
     entries.iter().filter_map(|entry| Some((pages_from_json(entry)?, entry["time"].as_i64().unwrap_or(0)))).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_what_it_cannot_read() {
+        let folder = std::env::temp_dir().join(format!("globe-store-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("bookmarks.json");
+        assert_eq!(read_file(&path), None);
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+        for n in 1..=2 {
+            fs::write(&path, format!("[{n}, ")).unwrap();
+            assert_eq!(read_file(&path), None);
+            assert!(!path.exists());
+            assert_eq!(fs::read_to_string(folder.join(format!("bookmarks.damaged-{n}.json"))).unwrap(), format!("[{n}, "));
+        }
+        fs::write(&path, "[1]").unwrap();
+        assert_eq!(read_file(&path), Some(json!([1])));
+        assert!(path.exists());
+        fs::remove_dir_all(&folder).unwrap();
+    }
 }

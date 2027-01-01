@@ -5,7 +5,7 @@ here=$(dirname "$(realpath "$0")"); out=$(realpath -m "$1") failed=0
 export GLOBE=$2
 mkdir -p "$out/steps"
 # A software renderer needs more time at the start.
-for name in dialogs input narrow_touch flick_touch flick_scaled_touch flick_pad flick_wheel forget tabs agent_phone shortcuts extension extension_windows slider_chrome media_chrome desktop_chrome pointer_chrome pointer_small_chrome spelling_chrome answers_chrome places side_panel side_panel_incognito passkeys_chrome passkeys_gone_chrome screenshot_chrome backlog_video; do sed '0,/^wait .*/s//wait 12/' "$here/$name.steps" > "$out/steps/$name.steps"; done
+for name in dialogs input narrow_touch flick_touch flick_scaled_touch flick_pad flick_wheel forget tabs agent_phone shortcuts extension extension_windows slider_chrome media_chrome desktop_chrome pointer_chrome pointer_small_chrome spelling_chrome answers_chrome places side_panel side_panel_incognito passkeys_chrome passkeys_gone_chrome screenshot_chrome datalist engine_gone_wide overview_switch backlog_video; do sed '0,/^wait .*/s//wait 12/' "$here/$name.steps" > "$out/steps/$name.steps"; done
 expect() { # <scenario> <line>...
   name=$1; shift
   for line; do
@@ -32,7 +32,7 @@ try() {
       slider_chrome) expect slider_chrome 'page: slid to 100 buttons 0' 'page: menu' 'page: slid to 300 buttons 0' 'page: slid to 200 buttons 0' 'the app is still running';;
       desktop_chrome) expect desktop_chrome 'page: film plays' 'page: film paused' ".*'PlaybackStatus': <'Playing'>" ".*'xesam:title': <'A Song'>" ".*'mpris:artUrl': <'file://" ".*PropertiesChanged.*'PlaybackStatus': <'Paused'>" 'page: audio plays' 'page: audio paused' 'page: next track' 'page: at 12.5 77.25' 'page: files enter Files' 'page: dropped dragged.html: hello' 'page: file opened' 'the app is still running';;
       spelling_chrome) expect spelling_chrome 'page: text: Speling is hard, see example.com/abc or NATO\.$' 'page: text: (Spieling|Spelling|Spewing) is hard, see example.com/abc or NATO\.$' 'the app is still running';;
-      answers_chrome) expect answers_chrome 'page: fruit apricot' 'page: followed' 'page: read http://127' 'the app is still running';;
+      answers_chrome) expect answers_chrome 'page: fruit apple' 'page: followed' 'page: read http://127' 'the app is still running';;
       places) expect places 'page: places bookmarks: .*Toolbar\(Second & Page Index Work\(In a Folder Also in a Folder\)\)' 'page: places visited second.html' 'page: places found: second.html 1$' 'page: places closed: second.html true$' 'page: places tabs: index.html second.html$' 'page: places closed after: 0$' 'page: places history: second.html 2, index.html 1$' 'the app is still running'
         grep -q 'places visited select' "$out/places.log" && { echo 'places: an extension heard of an incognito window'; failed=1; bad="$bad places"; };;
       side_panel) expect side_panel 'page: places sidebar opened' 'page: places sidebar typed bird' 'page: places sidebar width 4[0-9]{2}' 'the app is still running';;
@@ -44,6 +44,10 @@ try() {
       pointer_chrome) expect pointer_chrome 'page: has the mouse' 'page: moved by 500 -200 at 1 place' 'page: shot with 0' 'page: gave the mouse back' 'the app is still running';;
       pointer_small_chrome) expect pointer_small_chrome 'page: small window$' 'page: small window gone, video plays' 'the app is still running';;
       media_chrome) expect media_chrome 'page: video paused muted loop true controls false speed 1$' 'page: video paused loud loop true controls false' 'page: video paused loud loop true controls true' 'page: video paused loud loop false controls true speed 1$' 'page: video paused loud loop false controls true speed (1\.|2)' 'the app is still running';;
+      datalist) expect datalist 'page: typed ap' 'page: typed apricot' 'page: typed banana' 'page: typed bx' 'page: chose 2' 'page: typed number 15' 'the app is still running';;
+      engine_gone_wide) expect engine_gone_wide 'the app is still running';;
+      overview_switch) expect overview_switch 'page: second window 1 hidden' 'page: first window 1 visible' 'page: first clicked' 'the app is still running'
+        grep -q 'first window 2' "$out/overview_switch.log" && { echo 'overview_switch: the overview woke a page that only is small there'; failed=1; bad="$bad overview_switch"; };;
       tabs) expect tabs 'the app exited with 0';;
       backlog_video) expect backlog_video 'surfaces .* none pile up' 'the app is still running';;
     esac
@@ -64,6 +68,8 @@ try "$out/steps/spelling_chrome.steps" "$out/steps/answers_chrome.steps"
 try "$out/steps/places.steps" "$out/steps/side_panel.steps"
 try "$out/steps/passkeys_chrome.steps" "$out/steps/screenshot_chrome.steps"
 try "$out/steps/side_panel_incognito.steps" "$out/steps/passkeys_gone_chrome.steps"
+try "$out/steps/datalist.steps" "$out/steps/engine_gone_wide.steps"
+try "$out/steps/overview_switch.steps"
 try "$out/steps/backlog_video.steps"
 if [ $failed = 1 ]; then
   echo "Once more:$bad"; again=$(printf '%s\n' $bad | sort -u); failed=0

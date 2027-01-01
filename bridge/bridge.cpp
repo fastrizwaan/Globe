@@ -151,6 +151,7 @@ private:
 struct Choices {
     u64 question { 0 };
     u64 shown { 0 };
+    bool suggests { false };
 };
 HashMap<u64, Choices>& choices()
 {
@@ -329,7 +330,7 @@ public:
     {
         Web::DevicePixelRect screen { 0, 0, s_screen.width(), s_screen.height() };
         WebView::ViewImplementation::ScreenRects rects { { screen }, { screen }, 0 };
-        auto response = create_view({
+        auto created = try_create_view({
             .is_private = is_private ? WebView::IsPrivate::Yes : WebView::IsPrivate::No,
             .device_pixel_ratio = scale,
             .maximum_frames_per_second = 60,
@@ -342,12 +343,20 @@ public:
             .websites_prefer_dark = s_websites_dark,
             .is_tab = true,
         });
+        if (created.is_error())
+            return 0;
+        auto response = created.release_value();
         auto id = response.view_id();
         if (id)
             adopt(id, response.take_state(), is_private, scale);
         return id;
     }
 
+    void adopt(u64 id, bool is_private, double scale)
+    {
+        auto description = try_view_description(id);
+        adopt(id, description.is_error() ? Hub::ViewState {} : description.release_value(), is_private, scale);
+    }
     void adopt(u64 id, Hub::ViewState state, bool is_private, double scale)
     {
         auto view = make<View>();
@@ -515,7 +524,7 @@ public:
     {
         auto secret = is_private == WebView::IsPrivate::Yes;
         auto* parent = source.has_value() ? find(*source) : nullptr;
-        adopt(new_id, view_description(new_id), secret, parent ? parent->scale : 1);
+        adopt(new_id, secret, parent ? parent->scale : 1);
         Event(GB_EVENT_NEW_TAB, source.value_or(0)).id(new_id).nums(activate == Web::HTML::ActivateTab::Yes, secret, 0).send();
     }
 
@@ -611,6 +620,12 @@ public:
             for (size_t i = 0; i < dmabuf->planes.size(); ++i) {
                 auto const& plane = dmabuf->planes[i];
                 frame.fds[i] = fcntl(dmabuf->objects[plane.object_index].fd(), F_DUPFD_CLOEXEC, 3);
+                if (frame.fds[i] < 0) {
+                    // Too many files are open. Another frame will come.
+                    while (i > 0)
+                        ::close(frame.fds[--i]);
+                    return;
+                }
                 frame.offsets[i] = plane.offset;
                 frame.strides[i] = plane.pitch;
             }
@@ -745,8 +760,9 @@ public:
                 });
         }
         auto shown = s_next_question++;
-        choices().find(id)->value.shown = shown;
-        Event(GB_EVENT_SELECT, id).id(shown).nums(rect.x(), rect.y(), rect.width(), rect.height()).s1(list.serialized().to_byte_string()).send();
+        auto& choice = choices().find(id)->value;
+        choice.shown = shown;
+        Event(GB_EVENT_SELECT, id).id(shown).x(choice.suggests).nums(rect.x(), rect.y(), rect.width(), rect.height()).s1(list.serialized().to_byte_string()).send();
     }
     virtual void view_request_select_dropdown(u64 id, Gfx::IntRect rect, float, Vector<Web::HTML::SelectItem> items, IPC::Reply<Optional<u32>> reply) override
     {
@@ -757,7 +773,7 @@ public:
             choices().remove(id);
             Event(GB_EVENT_CLOSE_SELECT, id).send();
         });
-        choices().set(id, { question, 0 });
+        choices().set(id, { question, 0, !items.is_empty() && items.first().has<Web::HTML::DataListSuggestion>() });
         show_choices(id, rect, items);
     }
     virtual void view_update_select_dropdown(u64 id, Gfx::IntRect rect, float, Vector<Web::HTML::SelectItem> items) override
@@ -1397,8 +1413,9 @@ void gb_shutdown()
     s_connection = nullptr;
 }
 
-#define HUB_OR_RETURN(...) \
-    if (!s_hub)            \
+// After the engine has died, there still are windows to use until Globe restarts.
+#define HUB_OR_RETURN(...)            \
+    if (!s_hub || !s_hub->is_open()) \
     return __VA_ARGS__
 
 void gb_ui_started()
@@ -1498,11 +1515,15 @@ uint64_t gb_view_discard(uint64_t id)
     auto* view = find(id);
     if (!view)
         return 0;
-    auto kept = s_hub->view_keep_state_for_discarding(id, view->discard_generation);
-    if (!kept.has_value())
+    auto answer = s_hub->try_view_keep_state_for_discarding(id, view->discard_generation);
+    if (answer.is_error() || !answer.value().has_value())
         return 0;
-    discarded_histories().set(*kept, s_hub->view_session_history_snapshot(id));
-    return *kept;
+    auto kept = *answer.value();
+    auto history = s_hub->try_view_session_history_snapshot(id);
+    if (history.is_error())
+        return 0;
+    discarded_histories().set(kept, history.release_value());
+    return kept;
 }
 void gb_view_keep(uint64_t id)
 {
@@ -1517,7 +1538,10 @@ bool gb_view_restore(uint64_t id, uint64_t discarded)
     if (!history.has_value())
         return false;
     s_hub->async_view_restore_state_of_discarded_tab(id, discarded);
-    return history->has_value() && s_hub->view_restore_session_history_from_snapshot(id, history->release_value());
+    if (!history->has_value())
+        return false;
+    auto restored = s_hub->try_view_restore_session_history_from_snapshot(id, history->release_value());
+    return !restored.is_error() && restored.value();
 }
 void gb_forget_discarded(uint64_t discarded)
 {
@@ -2084,7 +2108,8 @@ char* gb_extension_menu(uint64_t id)
 char* gb_extension_button_menu(uint64_t id, char const* extension)
 {
     HUB_OR_RETURN(strdup("[]"));
-    return strdup(menus_json(s_hub->extension_button_menu_items(id, s_next_question++, utf8(extension))).characters());
+    auto items = s_hub->try_extension_button_menu_items(id, s_next_question++, utf8(extension));
+    return strdup(items.is_error() ? "[]" : menus_json(items.value()).characters());
 }
 void gb_extension_menu_click(uint64_t id, uint64_t item)
 {
@@ -2099,14 +2124,14 @@ void gb_view_set_pinned(uint64_t id, bool pinned)
 void gb_popup_adopt(uint64_t id, bool is_private, double scale)
 {
     HUB_OR_RETURN();
-    s_hub->adopt(id, s_hub->view_description(id), is_private, scale);
+    s_hub->adopt(id, is_private, scale);
     s_hub->async_view_set_system_theme(id, system_theme());
     s_hub->async_view_set_page_background_color_to_system_canvas(id, s_websites_dark);
 }
 void gb_picture_adopt(uint64_t id, bool is_private, double scale)
 {
     HUB_OR_RETURN();
-    s_hub->adopt(id, s_hub->view_description(id), is_private, scale);
+    s_hub->adopt(id, is_private, scale);
     find(id)->is_picture = true;
     s_hub->async_view_set_system_theme(id, system_theme());
     // The page may be slower than the window as that gets another size.

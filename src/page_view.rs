@@ -13,7 +13,6 @@ const NOTCH: f64 = 120.0;
 /// How many milliseconds of a finger's way tell how fast it was as it left the screen.
 const FLICK_TIME: u32 = 100;
 const PAGE_END_WAIT: Duration = Duration::from_millis(400);
-/// How long a page gets to show a new size by itself, and then between the times that Globe asks for it.
 /// Enough for a tab in the overview on a screen with many pixels.
 const PREVIEW_WIDTH: f32 = 480.0;
 /// For what a page does with a tap, such as to put the cursor into a text field.
@@ -25,6 +24,7 @@ const CORNER: f64 = 15.0;
 /// How far fingers move on a touchpad to go back or forward, and until it is clear that they go sideways.
 const SWIPE: f64 = 150.0;
 const SWIPE_BEGINS: f64 = 10.0;
+/// How long a page gets to show a new size by itself, and then between the times that Globe asks for it.
 const RESIZE_WAIT: Duration = Duration::from_millis(100);
 const REPAINT_WAIT: Duration = Duration::from_millis(500);
 /// For the window to draw without a page that was hidden, before the page's own surface goes away.
@@ -107,6 +107,8 @@ mod imp {
         /// Stands in for the last frame of a page that was out of sight for so long that its memory was taken back.
         pub preview: RefCell<Option<gdk::Texture>>,
         pub viewport: Cell<(i32, i32, f64)>,
+        /// Whether the engine paints the page.
+        pub seen: Cell<bool>,
         /// The size of a page that decides on it itself, or zero.
         pub fixed_size: Cell<(i32, i32)>,
         /// When the page last got a size or was asked to paint at it, and how often it was asked.
@@ -231,22 +233,12 @@ mod imp {
 
         fn map(&self) {
             self.parent_map();
-            self.obj().follow_window();
             self.obj().update_offload();
-            let view = self.view.get();
-            if view != 0 {
-                unsafe { ffi::gb_view_set_visible(view, true) };
-            }
+            self.obj().update_seen();
         }
 
         fn unmap(&self) {
-            if let Some((clock, handler)) = self.paint_clock.take() {
-                clock.disconnect(handler);
-            }
-            let view = self.view.get();
-            if view != 0 {
-                unsafe { ffi::gb_view_set_visible(view, false) };
-            }
+            self.obj().set_seen(false);
             self.obj().stop_glide();
             self.parent_unmap();
             glib::timeout_add_local_once(HIDDEN_WAIT, glib::clone!(#[weak(rename_to = page)] self.obj(), move || page.update_offload()));
@@ -425,13 +417,10 @@ impl PageView {
             }
         }));
         self.update_viewport();
-        if self.is_mapped() {
-            self.follow_window();
-        }
-        unsafe {
-            ffi::gb_view_set_visible(view, self.is_mapped());
-            ffi::gb_view_set_focus(view, self.has_focus());
-        }
+        // A new view is taken for visible.
+        unsafe { ffi::gb_view_set_visible(view, false) };
+        self.update_seen();
+        unsafe { ffi::gb_view_set_focus(view, self.has_focus()) };
     }
 
     pub fn detach(&self) {
@@ -440,6 +429,7 @@ impl PageView {
         self.set_awake(false);
         self.let_pointer_go();
         self.imp().dragged.take();
+        self.set_seen(false);
         let view = self.imp().view.replace(0);
         self.imp().frame.replace(None);
         self.imp().asked_for_size.set(None);
@@ -447,6 +437,30 @@ impl PageView {
             engine::destroy_view(view);
         }
         self.redraw();
+    }
+
+    pub fn is_seen(&self) -> bool {
+        self.imp().seen.get()
+    }
+
+    /// Has the engine paint the page while it is on the screen. The overview has the pages of all tabs there, but shows the
+    /// others as they were last. To wake them all would only keep it from opening at once.
+    pub fn update_seen(&self) {
+        let behind = || self.frame().is_some() && self.ancestor(adw::TabView::static_type()).and_downcast::<adw::TabView>()
+            .is_some_and(|tabs| tabs.selected_page().is_none_or(|page| !self.is_ancestor(&page.child())));
+        self.set_seen(self.view() != 0 && self.is_mapped() && !behind());
+    }
+
+    fn set_seen(&self, seen: bool) {
+        if self.imp().seen.replace(seen) == seen {
+            return;
+        }
+        unsafe { ffi::gb_view_set_visible(self.view(), seen) };
+        if seen {
+            self.follow_window();
+        } else if let Some((clock, handler)) = self.imp().paint_clock.take() {
+            clock.disconnect(handler);
+        }
     }
 
     /// GTK has nothing to make a small picture for the overview from while the compositor of the desktop shows the page.
@@ -474,9 +488,7 @@ impl PageView {
     /// frames while it scrolls. If it paints much later, the window has drawn already.
     fn follow_window(&self) {
         let imp = self.imp();
-        if self.view() != 0 {
-            unsafe { ffi::gb_view_set_frame_rate(self.view(), self.window_id(), FRAME_RATE) };
-        }
+        unsafe { ffi::gb_view_set_frame_rate(self.view(), self.window_id(), FRAME_RATE) };
         if imp.paint_clock.borrow().is_some() {
             return;
         }

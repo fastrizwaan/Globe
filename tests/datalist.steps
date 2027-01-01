@@ -1,0 +1,84 @@
+# Suggestions for a text field leave the keyboard to the page: typing, the arrow keys, a click on one, and a click elsewhere.
+wait 5
+key ctrl+l
+text 127.0.0.1:PORT/datalist.html
+key Return
+wait 3
+click 120 148
+wait 0.8
+shot all
+text ap
+wait 0.8
+shot fewer
+key Down
+key Down
+wait 0.5
+shot second
+key Return
+wait 0.8
+shot chosen
+key ctrl+a
+key BackSpace
+wait 0.3
+text b
+wait 0.8
+shot one
+click 60 197
+wait 0.8
+shot clicked
+key ctrl+a
+text b
+wait 0.8
+click 700 500
+wait 0.6
+shot elsewhere
+click 120 148
+wait 0.4
+key End
+text x
+wait 0.6
+# A list to choose from has the keyboard, with whatever is in it.
+click 120 66
+wait 1
+shot list
+key Down
+key Down
+key Return
+wait 1
+# One that is out of sight in a long list comes into sight.
+click 120 666
+wait 0.8
+key Down
+wait 0.06
+key Down
+wait 0.06
+key Down
+wait 0.06
+key Down
+wait 0.06
+key Down
+wait 0.06
+key Down
+wait 0.06
+key Down
+wait 0.06
+key Down
+wait 0.06
+key Down
+wait 0.06
+key Down
+wait 0.06
+key Down
+wait 0.06
+key Down
+wait 0.06
+key Down
+wait 0.06
+key Down
+wait 0.06
+key Down
+wait 0.06
+wait 0.6
+shot many
+key Return
+wait 0.6

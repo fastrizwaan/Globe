@@ -227,10 +227,14 @@ fn about(window: &Window) {
 }
 
 /// Without the engine, there is only a window that tells why, which another start of Globe brings to the front.
-fn raise_notice() {
-    if let Some(window) = application().active_window() {
+pub fn raise_notice() {
+    let told = windows().into_iter().find(|window| window.window.visible_dialog().is_some()).map(|window| window.window.clone().upcast::<gtk::Window>());
+    if let Some(window) = told.or_else(|| application().active_window()) {
         window.present();
     }
+}
+pub fn is_started() -> bool {
+    STARTED.get()
 }
 
 /// Opens the last session or, if Globe runs already, brings one of its windows to the front.
@@ -324,7 +328,7 @@ pub fn wake_hidden_pages() {
         }
         let set_awake = |views: &[u64], awake: bool| TABS.with_borrow(|tabs| {
             // One that is closed, unloaded or shown by now is left alone.
-            for tab in tabs.iter().filter(|tab| views.contains(&tab.view()) && !tab.page.is_mapped()) {
+            for tab in tabs.iter().filter(|tab| views.contains(&tab.view()) && !tab.page.is_seen()) {
                 unsafe { ffi::gb_view_set_awake(tab.view(), awake) };
             }
         });
@@ -334,7 +338,7 @@ pub fn wake_hidden_pages() {
             wake_some();
         });
     }
-    let hidden = TABS.with_borrow(|tabs| tabs.iter().filter(|tab| tab.view() != 0 && !tab.page.is_mapped()).map(Tab::view).collect());
+    let hidden = TABS.with_borrow(|tabs| tabs.iter().filter(|tab| tab.view() != 0 && !tab.page.is_seen()).map(Tab::view).collect());
     if WAITING.replace(hidden).is_empty() {
         wake_some();
     }

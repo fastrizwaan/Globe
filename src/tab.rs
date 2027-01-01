@@ -26,6 +26,8 @@ pub struct Inner {
     /// The dialog that the page waits for, which the page can take back.
     pub dialog: RefCell<Option<adw::AlertDialog>>,
     pub popover: RefCell<Option<gtk::Popover>>,
+    /// What that has for a text field, if it does.
+    pub suggestions: RefCell<Option<dialogs::Suggestions>>,
     pub passkey: RefCell<Option<passkeys::Step>>,
     /// The link to the selected text, and the item of the menu for it, which can come in any order.
     pub highlight: RefCell<Option<String>>,
@@ -118,7 +120,7 @@ impl Tab {
         let tab = Tab(Rc::new(Inner {
             root, page, private, is_popup, stack, crash, link,
             url: Default::default(), title: Default::default(), flags: Default::default(), zoom: Cell::new(1.0),
-            icon: Default::default(), icon_is_old: Default::default(), last_shown: Cell::new(glib::real_time() / 1_000_000), dialog: Default::default(), popover: Default::default(), passkey: Default::default(), highlight: Default::default(), highlight_action: Default::default(), spelling: Default::default(), pickers: Default::default(),
+            icon: Default::default(), icon_is_old: Default::default(), last_shown: Cell::new(glib::real_time() / 1_000_000), dialog: Default::default(), popover: Default::default(), suggestions: Default::default(), passkey: Default::default(), highlight: Default::default(), highlight_action: Default::default(), spelling: Default::default(), pickers: Default::default(),
             closed: Default::default(), close_requested: Default::default(), waiting: Default::default(), bookmark: Default::default(), bookmarked_page: Default::default(), picture_due: Default::default(), failed: Default::default(),
         }));
         tab.page.connect_swipe(move |swipe| show_swipe(&sign, swipe));
@@ -214,6 +216,10 @@ impl Tab {
         if self.view() == 0 {
             let view = unsafe { ffi::gb_view_new(self.private, self.page.scale(), 0) };
             if view == 0 {
+                // Another window asks to restart.
+                if !app::is_started() {
+                    return app::raise_notice();
+                }
                 app::toast(&self.root, "The page could not be opened");
                 return;
             }
@@ -343,7 +349,7 @@ impl Tab {
                 self.link.set_label(&engine::url_for_display(event.text()));
             }
             // Since the engine said so, the tab may have been shown.
-            Kind::FrameRetired if !self.page.is_mapped() => self.page.shrink_frame(),
+            Kind::FrameRetired if !self.page.is_seen() => self.page.shrink_frame(),
             Kind::FrameRetired => {}
             Kind::Cursor => self.page.set_page_cursor(event.s1),
             Kind::PointerLock => if event.a != 0 { self.page.hold_pointer() } else { self.page.let_pointer_go() },

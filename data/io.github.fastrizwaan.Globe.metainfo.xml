@@ -89,6 +89,17 @@
     <control>touch</control>
   </supports>
   <releases>
+    <release version="0.11.2" date="2027-01-01">
+      <description>
+        <ul>
+          <li>Text fields with a list of suggestions take what you type while the list is open</li>
+          <li>The overview of all tabs opens with about half the pause the first time</li>
+          <li>When the engine has stopped, opening a page in another window leads to the question to restart instead of closing Globe</li>
+          <li>Bookmarks and settings that cannot be read are put aside instead of being replaced by empty ones</li>
+          <li>Long entries in the lists of web pages no longer go beyond the window</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.11.1" date="2027-01-01">
       <description>
         <ul>
