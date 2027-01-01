@@ -89,6 +89,14 @@
     <control>touch</control>
   </supports>
   <releases>
+    <release version="0.11.1" date="2027-01-01">
+      <description>
+        <ul>
+          <li>Globe no longer closes by itself when you open the overview of all tabs after a video played or a page moved for a long time beside other tabs</li>
+          <li>The button for the overview is only there in the style of GNOME, unless you turn on Show View All Tabs Button in the preferences. Ctrl+Shift+O still opens it</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.11.0" date="2026-12-31">
       <description>
         <ul>
