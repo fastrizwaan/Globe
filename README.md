@@ -113,13 +113,15 @@ settings.
 | **A website, light** | **The start page, light** |
 | ![A website in the Chrome style, light](screenshots/chrome-light.png) | ![The start page in the Chrome style, light](screenshots/chrome-light-new-tab.png) |
 
-### The Edge and Firefox styles
+### The Edge, Firefox and Safari styles
 
 | Edge, dark | Firefox, dark |
 | --- | --- |
 | ![A website in the Edge style, dark](screenshots/edge-dark.png) | ![A website in the Firefox style, dark](screenshots/firefox-dark.png) |
 | **Edge, light** | **Firefox, light** |
 | ![A website in the Edge style, light](screenshots/edge-light.png) | ![A website in the Firefox style, light](screenshots/firefox-light.png) |
+| **Safari, dark** | **Safari, light** |
+| ![A website in the Safari style, dark](screenshots/safari-dark.png) | ![A website in the Safari style, light](screenshots/safari-light.png) |
 
 ### The GNOME style
 
@@ -132,6 +134,14 @@ settings.
 | ![A website in the GNOME style, light](screenshots/page.png) | ![28 open tabs in the GNOME style, light](screenshots/tabs.png) |
 | **The start page, light** | **The overview of all tabs** |
 | ![The start page in the GNOME style, light](screenshots/new-tab.png) | ![The overview of all tabs](screenshots/overview.png) |
+
+### Tabs on the side
+
+| The Chrome style | The rail of the GNOME style, while you point at it |
+| --- | --- |
+| ![Tabs on the side in the Chrome style, light](screenshots/side-chrome-light.png) | ![The rail of tabs in the GNOME style, dark, expanded over the page](screenshots/side-gnome-dark.png) |
+| **Everything in the sidebar, the Safari style** | **Everything in the sidebar, the Edge style** |
+| ![The address, buttons and tabs in the sidebar in the Safari style, light](screenshots/side-safari-light.png) | ![The address, buttons and tabs in the sidebar in the Edge style, dark](screenshots/side-edge-dark.png) |
 
 ### Preferences
 
