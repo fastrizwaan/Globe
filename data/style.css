@@ -42,9 +42,9 @@ window.incognito:backdrop { --tab-color: var(--incognito-inactive); }
 window.browser { --strip-color: var(--shade-color); --selected-color: var(--tab-color); }
 window.strip:not(.narrow) .location .site-menu > button image { margin: 4px 0; padding: 4px; border-radius: 99px; background-color: alpha(currentColor, .1); }
 window.chrome:not(.incognito) {
-  --tab-color: #ffffff; --strip-color: #d3e3fd; --line-color: #a8c7fa; --title-color: #474747; --shown-title-color: #1f1f1f; --tab-hover: #a8c7fa;
-  --list-fg: #041e49; --list-bg: #ecf3fe; --list-hover: #ffffff; --bar-line: #e1e3e1;
-  --field-color: #edf2fa; --field-line: #a5a9af; --field-hover: #e1e7f1; --chip-color: #ffffff; --ring-color: #0b57d0; --focus-color: #ffffff;
+  --tab-color: #ffffff; --strip-color: #dbe0e4; --line-color: #a6afb6; --title-color: #474747; --shown-title-color: #252525; --tab-hover: #c8cfd5;
+  --list-fg: #252525; --list-bg: #ffffff; --list-hover: #eff2f4; --bar-line: #e1e3e1;
+  --field-color: #f3f3f3; --field-line: transparent; --field-hover: #e7e8e9; --chip-color: #ffffff; --ring-color: #0b57d0; --focus-color: #ffffff;
   --card-fg: currentColor; --card-bg: #fdfdfc; --card-line: #e0e2ec;
   --menu-fg: currentColor; --list-color: #ffffff; --row-color: #e9e9ea; --mark-color: #0b57d0; --list-shade: rgba(0, 0, 0, .3);
 }
