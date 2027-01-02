@@ -1,0 +1,43 @@
+# The style of Safari: one tab, several, the one under the pointer, the list of suggestions, a pinned tab, and an incognito window.
+wait 4
+shot one
+key ctrl+t
+wait 1
+key ctrl+t
+wait 1
+key alt+1
+wait 1
+move 600 500
+wait .6
+shot three
+move 560 62
+wait 1.2
+shot hover
+move 600 500
+key ctrl+l
+text sec
+wait 1.2
+shot typed
+key Escape
+key Escape
+wait .5
+click 200 62 273
+wait .8
+click 257 116
+wait 1
+move 600 500
+wait .6
+shot pinned
+key F11
+wait 1.5
+move 600 2
+wait 1
+shot fullscreen
+key F11
+wait 1
+key ctrl+shift+n
+wait 2
+key Escape
+key ctrl+t
+wait 1
+shot incognito

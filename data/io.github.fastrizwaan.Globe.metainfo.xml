@@ -23,7 +23,7 @@
       <li>Bookmarks in a sidebar, history, and a list of downloads that is kept</li>
       <li>DNS over HTTPS from the first start, through Cloudflare or a provider that you choose</li>
       <li>Connection recovery: if the network cuts off a website, Globe reconnects with the website's name sent in two parts. This is on by default, and can be turned off in Preferences</li>
-      <li>Four styles: tabs above the address like those of Chrome, which is the default, of Edge or of Firefox, or the style of GNOME</li>
+      <li>Five styles: tabs above the address like those of Chrome, which is the default, of Edge or of Firefox, or below it like those of Safari, or the style of GNOME</li>
       <li>Light and dark style, for websites too. Those that only have a light style can be darkened</li>
       <li>Fits narrow windows, with the bars at the bottom</li>
     </ul>

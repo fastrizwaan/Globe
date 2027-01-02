@@ -135,16 +135,17 @@ fn page_from_json(value: &Value) -> Option<Page> {
 pub fn text(key: &str) -> Option<String> {
     with(|store| store.settings[key].as_str().map(String::from))
 }
-/// How windows look. Except in the style of GNOME, the tabs are at the top.
+/// How windows look. Except in the styles of GNOME and Safari, the tabs are at the top.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Style {
     Gnome,
     Chrome,
     Edge,
     Firefox,
+    Safari,
 }
 impl Style {
-    pub const ALL: [Style; 4] = [Style::Gnome, Style::Chrome, Style::Edge, Style::Firefox];
+    pub const ALL: [Style; 5] = [Style::Gnome, Style::Chrome, Style::Edge, Style::Firefox, Style::Safari];
     /// Its name in the settings, which is also the class of its windows.
     pub fn name(self) -> &'static str {
         match self {
@@ -152,13 +153,14 @@ impl Style {
             Style::Chrome => "chrome",
             Style::Edge => "edge",
             Style::Firefox => "firefox",
+            Style::Safari => "safari",
         }
     }
 }
 impl Style {
     /// Whether the tabs are at the top.
     pub fn is_strip(self) -> bool {
-        self != Style::Gnome
+        !matches!(self, Style::Gnome | Style::Safari)
     }
     /// The one of the window that a widget is in.
     pub fn of(widget: &impl gtk::prelude::IsA<gtk::Widget>) -> Style {
@@ -177,7 +179,7 @@ pub fn style() -> Style {
     let name = text("layout");
     Style::ALL.into_iter().find(|style| Some(style.name()) == name.as_deref()).unwrap_or(Style::Chrome)
 }
-/// Other browsers have no button for an overview of the tabs, so only the style of GNOME does unless the user says otherwise.
+/// Of the other browsers, only Safari has a button for an overview of the tabs. The user can say otherwise.
 pub fn shows_overview_button() -> bool {
     flag("overview-button", !style().is_strip())
 }

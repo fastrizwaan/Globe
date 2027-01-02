@@ -6,7 +6,7 @@ A web browser for GNOME, on the engine of [Ladybird](https://ladybird.org).
 
 - **The engine is Ladybird's own**, as that project builds it, and unchanged in how it works.
 - **The interface is Globe's own.** It is written from scratch in Rust with GNOME's toolkits, GTK 4 and libadwaita. Its
-  styles follow Chrome, Edge, Firefox and GNOME Web, but it contains none of their code or icons.
+  styles follow Chrome, Edge, Firefox, Safari and GNOME Web, but it contains none of their code or icons.
 
 Globe was called GoBird before version 0.3.0. The two are separate apps, so Globe starts without the bookmarks, history and
 tabs of GoBird.
@@ -18,16 +18,16 @@ Globe is an independent project, not made or endorsed by the Ladybird Browser In
 - **Tabs that shrink**, down to their icon, so that more than 33 fit in a window of normal size
 - **A preview of the page** when you point at a tab
 - **A list of all tabs** with a search, and the tabs you closed last (Ctrl+Shift+A). There is also an overview with
-  pictures of the pages (Ctrl+Shift+O). Preferences, Show View All Tabs Button adds a button for it, which the style of
-  GNOME has anyway
+  pictures of the pages (Ctrl+Shift+O). Preferences, Show View All Tabs Button adds a button for it, which the styles
+  of GNOME and Safari have anyway
 - **An address bar that says what Enter does**: it is the first suggestion, which is highlighted. Below it are your open tabs, bookmarks,
   history, and suggestions of the search engine. For these, what you type is sent to it, but not in incognito windows, and
   not for addresses. Preferences, Search Suggestions turns them off
 - **Dark websites**: in the dark style, Globe also darkens websites that only have a light one. Preferences can turn it off
 - A start page with your bookmarks as pictures of their pages, and the websites that you visit most. Search the bookmarks, drag them
   into order, and choose the columns, rows, sizes, the space on both sides and a background image. Or have any website for new tabs
-- **Four styles**: tabs, sizes and colors like those of Chrome, which is the default, of Edge or of Firefox, or the style of
-  GNOME. Choose in Preferences, Application Style
+- **Five styles**: tabs, sizes and colors like those of Chrome, which is the default, of Edge, of Firefox or of Safari, or the
+  style of GNOME. Choose in Preferences, Application Style
 - **Shortcuts that you can change**, in the preferences or in a text file that you can copy to another computer
 - **Extensions** made for Firefox (experimental), such as uBlock Origin, with their buttons, popups, sidebars, menus and
   shortcuts
@@ -54,7 +54,7 @@ The engine is young. Expect pages that look wrong or do not work, and keep anoth
 
 Globe can wear a theme that was made for Firefox. Choose “Get Themes” in the preferences, open a theme on
 [addons.mozilla.org](https://addons.mozilla.org/firefox/themes/), click “Download file” there, and then “Install”.
-Themes show in the styles of Chrome, Edge and Firefox. The GNOME style, narrow windows and incognito windows keep their own colors.
+Themes show in the styles of Chrome, Edge and Firefox. The styles of GNOME and Safari, narrow windows and incognito windows keep their own colors.
 Pictures that move stand still, and themes that need `userChrome.css` or change while you browse do not work.
 
 ### Extensions

@@ -220,7 +220,7 @@ fn theme_row(title: &str, names: [&str; 3], key: &'static str) -> adw::ComboRow 
 /// Whether windows look like those of GNOME, or have the tabs, sizes and colors of another browser.
 fn style_row(overview: &adw::SwitchRow) -> adw::ComboRow {
     let row = adw::ComboRow::builder().title("Application Style").subtitle("How tabs, the toolbar and the address look")
-        .model(&gtk::StringList::new(&["GNOME", "Chrome", "Edge", "Firefox"])).selected(Style::ALL.iter().position(|style| *style == store::style()).unwrap_or(0) as u32).build();
+        .model(&gtk::StringList::new(&["GNOME", "Chrome", "Edge", "Firefox", "Safari"])).selected(Style::ALL.iter().position(|style| *style == store::style()).unwrap_or(0) as u32).build();
     row.connect_selected_notify(glib::clone!(#[weak] overview, move |row| {
         store::set("layout", Style::ALL[row.selected() as usize].name());
         overview.set_active(store::shows_overview_button());

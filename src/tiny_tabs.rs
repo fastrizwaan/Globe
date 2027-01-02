@@ -39,9 +39,13 @@ mod imp {
             let chrome = tab.root().is_some_and(|window| window.has_css_class("strip"));
             // The curves of a tab are outside of its place.
             if let Some(place) = tab.parent() {
-                let overflow = if chrome { gtk::Overflow::Visible } else { gtk::Overflow::Hidden };
-                if place.overflow() != overflow {
-                    place.set_overflow(overflow);
+                // So are the round ends in Safari, where the tab itself keeps a long title inside.
+                let safari = Style::of(tab) == Style::Safari;
+                let clip = |on: bool| if on { gtk::Overflow::Hidden } else { gtk::Overflow::Visible };
+                for (widget, overflow) in [(&place, clip(!chrome && !safari)), (tab, clip(safari))] {
+                    if widget.overflow() != overflow {
+                        widget.set_overflow(overflow);
+                    }
                 }
             }
             // Chrome shows the button for closing on every tab, and otherwise it is on the one with the pointer.

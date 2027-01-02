@@ -1,0 +1,84 @@
+# Safari and the other styles one after another while the window is open.
+wait 4.5
+key ctrl+t
+wait .8
+key ctrl+comma
+wait 1.2
+click 600 168
+wait .6
+shot menu0
+click 830 356
+wait .8
+key Escape
+wait .8
+shot 0_safari
+key ctrl+comma
+wait 1.2
+click 600 168
+wait .6
+shot menu1
+click 830 212
+wait .8
+key Escape
+wait .8
+shot 1_gnome
+key ctrl+comma
+wait 1.2
+click 600 168
+wait .6
+shot menu2
+click 830 356
+wait .8
+key Escape
+wait .8
+shot 2_safari
+key ctrl+comma
+wait 1.2
+click 600 168
+wait .6
+shot menu3
+click 830 320
+wait .8
+key Escape
+wait .8
+shot 3_firefox
+key ctrl+comma
+wait 1.2
+click 600 168
+wait .6
+shot menu4
+click 830 356
+wait .8
+key Escape
+wait .8
+shot 4_safari
+key ctrl+comma
+wait 1.2
+click 600 168
+wait .6
+shot menu5
+click 830 284
+wait .8
+key Escape
+wait .8
+shot 5_edge
+key ctrl+comma
+wait 1.2
+click 600 168
+wait .6
+shot menu6
+click 830 212
+wait .8
+key Escape
+wait .8
+shot 6_gnome
+key ctrl+comma
+wait 1.2
+click 600 168
+wait .6
+shot menu7
+click 830 248
+wait .8
+key Escape
+wait .8
+shot 7_chrome

@@ -141,7 +141,7 @@ impl TabCard {
         let (wide, before) = match style {
             Style::Chrome | Style::Edge => (CHROME_WIDTH, CHROME_START),
             Style::Firefox => (WIDTH, -1),
-            Style::Gnome => (WIDTH, 0),
+            Style::Gnome | Style::Safari => (WIDTH, 0),
         };
         // In Firefox there is space around the picture.
         let around = if style == Style::Firefox { 16 } else { 0 };

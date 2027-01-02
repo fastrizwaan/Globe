@@ -1,0 +1,41 @@
+# What the buttons of the Safari style open: the list of tabs, downloads, the menus, and a suggestion that is a page.
+wait 4
+key ctrl+t
+wait 1
+key ctrl+l
+text http://127.0.0.1:PORT/second.html
+key Return
+wait 2
+key ctrl+t
+wait 1
+key ctrl+w
+wait 1
+key ctrl+shift+a
+wait 1
+shot tab_list
+key Escape
+wait .5
+click 281 23
+wait 1
+shot site
+key Escape
+wait .5
+key ctrl+l
+text second
+wait 1.2
+shot suggestions
+key Down
+wait .5
+shot second_line
+key Escape
+key Escape
+key alt+1
+wait 1
+click 1098 23
+wait 1
+shot menu
+key Escape
+wait .5
+click 237 100
+wait 3
+shot downloaded

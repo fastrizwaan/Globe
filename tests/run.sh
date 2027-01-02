@@ -11,7 +11,7 @@ for steps; do
   rm -rf "$out/$n/data"
   # Most scenarios click where the GNOME style has things. STYLE=chrome runs them in the default style, to look at.
   # What they type must not go to a search engine.
-  case ${STYLE:-$n} in *edge*) layout=edge;; *firefox*) layout=firefox;; *chrome*|*unique*) layout=chrome;; *) layout=gnome;; esac
+  case ${STYLE:-$n} in *edge*) layout=edge;; *firefox*) layout=firefox;; *safari*) layout=safari;; *chrome*|*unique*) layout=chrome;; *) layout=gnome;; esac
   case $n in *wide*) size='"window-width": 900, "window-height": 700, ';; *) size=;; esac # for two windows next to each other
   # The button for the overview is in all of them, so that the others are where the scenarios click.
   mkdir -p "$out/$n/data"; echo "{$size\"layout\": \"$layout\", \"overview-button\": true, \"search-suggestions\": ${SUGGESTIONS:-false}}" > "$out/$n/data/settings.json"

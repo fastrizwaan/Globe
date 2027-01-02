@@ -700,31 +700,39 @@ impl Window {
         let before = self.style.replace(style);
         if before != style {
             let list = &self.tab_list.button;
+            // In Safari, the button for a new tab is at the other end, before the one for the overview.
+            if !before.is_strip() {
+                self.header_buttons[usize::from(before == Style::Safari)].remove(&self.new_tab);
+            }
             if chrome && !before.is_strip() {
                 self.bar_place.set_child(gtk::Widget::NONE);
-                self.header_buttons[0].remove(&self.new_tab);
                 self.header_buttons[0].remove(list);
                 self.strip.fill(list, &self.bar, &self.new_tab);
                 self.window.add_css_class("strip");
-            } else if !chrome {
+            } else if !chrome && before.is_strip() {
                 self.strip.empty(list, &self.bar, &self.new_tab);
-                self.header_buttons[0].append(&self.new_tab);
                 self.header_buttons[0].append(list);
                 self.bar_place.set_child(Some(&self.bar));
                 self.window.remove_css_class("strip");
             }
-            if chrome {
-                self.strip.put_list(list, style == Style::Firefox);
+            match style {
+                Style::Gnome => self.header_buttons[0].insert_child_after(&self.new_tab, list.prev_sibling().as_ref()),
+                Style::Safari => self.header_buttons[1].insert_child_after(&self.new_tab, self.overview_button.prev_sibling().as_ref()),
+                _ => self.strip.put_list(list, style == Style::Firefox),
+            }
+            if style != Style::Gnome {
                 self.window.add_css_class(style.name());
             }
             self.window.remove_css_class(before.name());
             self.chip.set_visible(chrome && self.private);
             // Chrome also shows a single tab.
             self.bar.set_autohide(!chrome);
+            // Safari has the button that closes a tab at its start.
+            self.bar.set_inverted(style == Style::Safari);
             self.address_clamp.set_maximum_size(if chrome { 10000 } else { 860 });
             self.address_clamp.set_tightening_threshold(if chrome { 10000 } else { 560 });
             self.address_place.set_layout_manager(Some(if chrome { glib::Object::new::<tab_strip::Fill>().upcast::<gtk::LayoutManager>() } else { gtk::BoxLayout::new(gtk::Orientation::Horizontal).upcast() }));
-            self.new_tab.set_icon_name(&style.icon("new-tab", if chrome { "list-add-symbolic" } else { "tab-new-symbolic" }));
+            self.new_tab.set_icon_name(&style.icon("new-tab", if style == Style::Gnome { "tab-new-symbolic" } else { "list-add-symbolic" }));
             list.set_icon_name(&style.icon("tabs", "pan-down-symbolic"));
             for button in [self.new_tab.upcast_ref::<gtk::Widget>(), list.upcast_ref()] {
                 if chrome { button.add_css_class("flat") } else { button.remove_css_class("flat") }
