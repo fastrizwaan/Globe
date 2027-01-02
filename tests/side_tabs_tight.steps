@@ -1,0 +1,28 @@
+# A window without room for an open sidebar has the rail, and F9 shows the tabs over the page.
+wait 4
+key ctrl+t
+wait .8
+key ctrl+l
+text http://127.0.0.1:PORT/second.html
+key Return
+wait 1.5
+key ctrl+t
+wait .8
+key ctrl+l
+text http://127.0.0.1:PORT/theme.html
+key Return
+wait 1.5
+move 500 500
+wait .5
+shot rail
+key F9
+wait .6
+shot over
+key F9
+wait .6
+move 20 90
+wait 1.5
+shot hover
+click 20 90 273
+wait .8
+shot menu

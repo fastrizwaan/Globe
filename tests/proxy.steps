@@ -2,11 +2,11 @@ wait 6
 key ctrl+comma
 wait 0.8
 move 600 600
-scroll 8
+scroll 10
 wait 1
-click 828 681
+click 828 633
 wait 0.6
-click 560 737
+click 560 689
 text ftp://nope
 key Return
 wait 0.6
@@ -29,9 +29,9 @@ shot proxied
 key ctrl+comma
 wait 0.8
 move 600 600
-scroll 8
+scroll 10
 wait 1
-click 828 681
+click 828 633
 wait 0.8
 shot off
 sh grep -c '"use-proxy": false' $OUT/data/settings.json

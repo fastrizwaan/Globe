@@ -1,0 +1,20 @@
+# Tabs on the side: a drag to a place that takes no tabs, and one out of the window.
+wait 4
+key ctrl+t
+wait .8
+key ctrl+l
+text http://127.0.0.1:PORT/second.html
+key Return
+wait 1.5
+key ctrl+t
+wait .8
+# On the page and on the toolbar nothing happens.
+drag 576 250 1000 500
+wait 1
+drag 576 250 850 212
+wait 1
+shot same
+# Outside, the tab gets a window.
+drag 576 250 1700 950
+wait 2.5
+shot out

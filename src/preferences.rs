@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The preferences. Those that concern pages are passed on to the engine.
-use crate::{app, engine, ffi, relay, shortcut_editor, start_page, store::{self, Style}, theme, window::Window};
+use crate::{app, engine, ffi, relay, shortcut_editor, start_page, side_tabs::{self, Place}, store::{self, Style}, theme, window::Window};
 use adw::prelude::*;
 use gtk::{gdk, glib};
 use serde_json::{Value, json};
@@ -229,6 +229,22 @@ fn style_row(overview: &adw::SwitchRow) -> adw::ComboRow {
     row
 }
 
+/// Where the tabs are, and whether their sidebar gets wide under the pointer while it is closed.
+fn tabs_place_rows() -> (adw::ComboRow, adw::SwitchRow) {
+    let place = adw::ComboRow::builder().title("Tabs").subtitle("F9 opens and closes the sidebar")
+        .model(&gtk::StringList::new(&["At the Top", "On the Side", "Everything in the Sidebar"])).selected(Place::ALL.iter().position(|place| *place == Place::chosen()).unwrap_or(0) as u32).build();
+    let widens = adw::SwitchRow::builder().title("Expand Sidebar on Hover").subtitle("Shows the titles of tabs while the sidebar is closed").active(side_tabs::widens())
+        .sensitive(Place::chosen() != Place::Top).build();
+    place.connect_selected_notify(glib::clone!(#[weak] widens, move |row| {
+        let place = Place::ALL[row.selected() as usize];
+        place.choose();
+        widens.set_sensitive(place != Place::Top);
+        app::windows().iter().for_each(Window::lay_out);
+    }));
+    widens.connect_active_notify(|row| store::set("tabs-sidebar-widens", row.is_active()));
+    (place, widens)
+}
+
 /// It follows the style until the user changes it.
 fn overview_row() -> adw::SwitchRow {
     let row = adw::SwitchRow::builder().title("Show View All Tabs Button").subtitle("Opens an overview with pictures of all tabs")
@@ -291,6 +307,9 @@ fn appearance_group() -> adw::PreferencesGroup {
     group.add(&darken);
     group.add(&firefox_theme_row());
     group.add(&bookmarks_bar_row());
+    let (place, widens) = tabs_place_rows();
+    group.add(&place);
+    group.add(&widens);
     group
 }
 

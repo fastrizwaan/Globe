@@ -25,6 +25,7 @@ mod screenshot;
 mod shortcut_editor;
 mod shortcuts;
 mod side_panel;
+mod side_tabs;
 mod site_panel;
 mod start_page;
 mod store;

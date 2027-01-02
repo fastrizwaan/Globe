@@ -156,6 +156,11 @@ impl TabStrip {
         self.tabs.append(&self.line);
         self.tabs.append(new_tab);
     }
+    /// Takes the button for the list of tabs back.
+    pub fn take_list(&self, list: &impl IsA<gtk::Widget>, end: bool) {
+        self.root.append(list);
+        self.put_list(list, end);
+    }
     /// Puts the button for the list of tabs before the tabs or after them.
     pub fn put_list(&self, list: &impl IsA<gtk::Widget>, end: bool) {
         self.root.reorder_child_after(list, Some(if end { self.tabs.upcast_ref::<gtk::Widget>() } else { self.controls[0].upcast_ref() }));
@@ -168,8 +173,19 @@ impl TabStrip {
     }
 }
 
+/// The buttons of the window for a place that is not a header bar. They follow the style.
+pub fn window_controls(side: gtk::PackType) -> gtk::WindowControls {
+    let controls = gtk::WindowControls::new(side);
+    controls.add_css_class("side-controls");
+    let buttons = controls.observe_children();
+    buttons.connect_items_changed(glib::clone!(#[weak] controls, move |_, _, _, added| if added > 0 { dress(&controls, Style::of(&controls)) }));
+    // The list reports changes for as long as someone has it.
+    controls.connect_destroy(move |_| { let _ = &buttons; });
+    controls
+}
+
 /// The style of Edge has the thin signs of Windows on the buttons of the window.
-fn dress(controls: &gtk::WindowControls, style: Style) {
+pub fn dress(controls: &gtk::WindowControls, style: Style) {
     const EDGE: &str = "globe-edge-";
     for button in std::iter::successors(controls.first_child(), |button| button.next_sibling()) {
         let Some(image) = button.first_child().and_downcast::<gtk::Image>() else { continue };

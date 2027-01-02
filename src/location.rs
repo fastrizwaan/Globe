@@ -45,6 +45,8 @@ struct Row<'a> {
 
 thread_local!(static LAST_QUESTION: Cell<u64> = const { Cell::new(0) });
 /// How long nothing is typed before the search engine is asked.
+/// The least width of the suggestions in a sidebar.
+const SLIM_LIST: i32 = 440;
 const PAUSE: Duration = Duration::from_millis(100);
 
 pub struct Inner {
@@ -62,6 +64,7 @@ pub struct Inner {
     row: gtk::Box,
     /// Whether the address is shown as in Chrome: at the start, and with what is after the website.
     whole: Cell<bool>,
+    slim: Cell<bool>,
     style: Cell<Style>,
     /// Bookmarks the page, in the styles that have this next to the address.
     star: gtk::Button,
@@ -259,7 +262,7 @@ impl Location {
         root.add_named(&display, Some("display"));
         root.add_named(&entry, Some("edit"));
         let this = Location(Rc::new(Inner {
-            root, address, site_menu, site_menu_for: Default::default(), site_menu_button, site_popover, site_panel: SitePanel::new(), zoom, reload, row, whole: Default::default(), style: Cell::new(Style::Gnome), star, bookmark_panel: Default::default(), magnifier, zoom_panel, zoomed: Default::default(), progress, entry, popover, list, scroller, private,
+            root, address, site_menu, site_menu_for: Default::default(), site_menu_button, site_popover, site_panel: SitePanel::new(), zoom, reload, row, whole: Default::default(), slim: Default::default(), style: Cell::new(Style::Gnome), star, bookmark_panel: Default::default(), magnifier, zoom_panel, zoomed: Default::default(), progress, entry, popover, list, scroller, private,
             suggestions: Default::default(), completing: Default::default(), web: Default::default(), web_at: Default::default(), question: Default::default(), asking: Default::default(), full_url: Default::default(), typed: Default::default(), editing: Default::default(),
             updating: Default::default(), pulse: Default::default(), submit: Default::default(), cancel: Default::default(),
         }));
@@ -394,6 +397,12 @@ impl Location {
         self.address.set_halign(if whole { gtk::Align::Start } else { gtk::Align::Fill });
         self.show_address();
         self.show_target();
+    }
+
+    /// In a sidebar there is less room than the suggestions need, so they go beyond it.
+    pub fn set_slim(&self, slim: bool) {
+        self.slim.set(slim);
+        self.popover.set_halign(if slim { gtk::Align::Start } else { gtk::Align::Fill });
     }
 
     pub fn set_style(&self, style: Style) {
@@ -718,9 +727,10 @@ impl Location {
         self.scroller.vadjustment().set_value(0.0);
         // In Chrome there is a line around the address, and in Firefox the list is wider.
         let more = match self.style.get() { Style::Firefox => 0, _ => 2 };
-        let width = self.root.width() + more;
+        let least = if self.slim.get() { SLIM_LIST } else { 0 };
+        let width = (self.root.width() + more).max(least);
         self.scroller.set_size_request(if self.whole.get() { width } else { -1 }, -1);
-        self.popover.set_size_request(if self.whole.get() { -1 } else { self.entry.width() }, -1);
+        self.popover.set_size_request(if self.whole.get() { -1 } else { self.entry.width().max(least) }, -1);
         self.popover.popup();
         // The entry does not lay the list out again when its length changes.
         self.popover.present();

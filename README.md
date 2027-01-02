@@ -28,6 +28,9 @@ Globe is an independent project, not made or endorsed by the Ladybird Browser In
   into order, and choose the columns, rows, sizes, the space on both sides and a background image. Or have any website for new tabs
 - **Five styles**: tabs, sizes and colors like those of Chrome, which is the default, of Edge, of Firefox or of Safari, or the
   style of GNOME. Choose in Preferences, Application Style
+- **Tabs on the side**, in all styles: right-click a tab and choose “Show Tabs Vertically”, or Preferences, Tabs. The sidebar can also
+  have everything, with the address and the buttons. F9 or its button closes it to a rail of icons, which expands while you point at
+  it. Right-click the button to turn that off
 - **Shortcuts that you can change**, in the preferences or in a text file that you can copy to another computer
 - **Extensions** made for Firefox (experimental), such as uBlock Origin, with their buttons, popups, sidebars, menus and
   shortcuts

@@ -376,15 +376,66 @@ window.safari tabbar tab:selected, window.safari tabbar tab:selected:hover { bac
 window.safari tabbar tab .tab-close-button { min-width: 20px; min-height: 20px; border-radius: 99px; }
 window.safari tabbar tabbox > separator { margin-top: 6px; margin-bottom: 6px; }
 /* The buttons of the window are colored discs, whose signs show while the pointer is there. They stay where the desktop has them. */
-window.safari toolbarview.browser > .top-bar windowcontrols { border-spacing: 2px; }
-window.safari toolbarview.browser > .top-bar windowcontrols > button { min-width: 22px; min-height: 22px; padding: 0; margin: 0; background: none; box-shadow: none; }
-window.safari toolbarview.browser > .top-bar windowcontrols > button > image { -gtk-icon-size: 10px; min-width: 10px; min-height: 10px; padding: 2px; border-radius: 99px; color: transparent; background-color: alpha(currentColor, .25); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12); }
-window.safari toolbarview.browser > .top-bar windowcontrols > button.close > image { background-color: #ff5f57; }
-window.safari toolbarview.browser > .top-bar windowcontrols > button.minimize > image { background-color: #febc2e; }
-window.safari toolbarview.browser > .top-bar windowcontrols > button.maximize > image { background-color: #28c840; }
-window.safari toolbarview.browser > .top-bar windowcontrols:hover > button > image, window.safari toolbarview.browser > .top-bar windowcontrols > button:focus-visible > image { color: rgba(0, 0, 0, .6); }
-window.safari toolbarview.browser > .top-bar windowcontrols > button:active > image { filter: brightness(.8); }
-window.safari:backdrop toolbarview.browser > .top-bar windowcontrols:not(:hover) > button > image { background-color: alpha(var(--window-fg-color), .18); }
+window.safari toolbarview.browser > .top-bar windowcontrols, window.safari .tab-side windowcontrols { border-spacing: 2px; }
+window.safari toolbarview.browser > .top-bar windowcontrols > button, window.safari .tab-side windowcontrols > button { min-width: 22px; min-height: 22px; padding: 0; margin: 0; background: none; box-shadow: none; }
+window.safari toolbarview.browser > .top-bar windowcontrols > button > image, window.safari .tab-side windowcontrols > button > image { -gtk-icon-size: 10px; min-width: 10px; min-height: 10px; padding: 2px; border-radius: 99px; color: transparent; background-color: alpha(currentColor, .25); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12); }
+window.safari toolbarview.browser > .top-bar windowcontrols > button.close > image, window.safari .tab-side windowcontrols > button.close > image { background-color: #ff5f57; }
+window.safari toolbarview.browser > .top-bar windowcontrols > button.minimize > image, window.safari .tab-side windowcontrols > button.minimize > image { background-color: #febc2e; }
+window.safari toolbarview.browser > .top-bar windowcontrols > button.maximize > image, window.safari .tab-side windowcontrols > button.maximize > image { background-color: #28c840; }
+window.safari toolbarview.browser > .top-bar windowcontrols:hover > button > image, window.safari toolbarview.browser > .top-bar windowcontrols > button:focus-visible > image, window.safari .tab-side windowcontrols:hover > button > image, window.safari .tab-side windowcontrols > button:focus-visible > image { color: rgba(0, 0, 0, .6); }
+window.safari toolbarview.browser > .top-bar windowcontrols > button:active > image, window.safari .tab-side windowcontrols > button:active > image { filter: brightness(.8); }
+window.safari:backdrop toolbarview.browser > .top-bar windowcontrols:not(:hover) > button > image, window.safari:backdrop .tab-side windowcontrols:not(:hover) > button > image { background-color: alpha(var(--window-fg-color), .18); }
+/* Tabs on the side. The sidebar has the colors that the strip of tabs has, or those of the toolbar. */
+window.browser { --side-color: var(--sidebar-bg-color); --side-shown: alpha(currentColor, .12); --side-hover: alpha(currentColor, .06); --side-line: var(--border-color); --side-radius: 9px; }
+window.strip:not(.incognito) { --side-color: var(--strip-color); --side-shown: var(--tab-color); --side-hover: var(--tab-hover); }
+window.incognito { --side-color: var(--incognito); }
+window.safari:not(.incognito) { --side-color: var(--bar-color); }
+window.chrome { --side-radius: 10px; }
+window.chrome:not(.incognito) { --side-hover: alpha(currentColor, .1); }
+window.edge { --side-radius: 6px; }
+window.firefox { --side-radius: 8px; }
+window.safari { --side-radius: 13px; }
+.tab-side { background-color: var(--side-color); }
+window.safari:not(.incognito) .tab-side { color: var(--text-color); }
+window.strip:not(.incognito) .tab-side { color: var(--title-color); }
+.tab-side.wide { box-shadow: 0 0 12px rgba(0, 0, 0, .35); }
+.tab-side .side-first { padding: 6px 6px 0 6px; min-height: 34px; }
+.tab-side .side-nav { padding: 4px 6px 0 6px; }
+.tab-side .side-address { padding: 6px 6px 0 6px; }
+.tab-side .side-last { padding: 6px; }
+.tab-side .side-first > button, .tab-side .side-head > menubutton > button, .tab-side .side-last > button, .tab-side box.buttons > button, .tab-side box.buttons > menubutton > button, .tab-side box.buttons > widget > menubutton > button, .tab-side box.buttons > box > button { min-width: 32px; min-height: 32px; padding: 0; margin: 0; border-radius: var(--side-radius); }
+.tab-side box.buttons { border-spacing: 2px; }
+.tab-side .side-head > menubutton > button, .tab-side box.buttons > button, .tab-side box.buttons > menubutton > button, .tab-side box.buttons > widget > menubutton > button { background-color: transparent; }
+.tab-side .side-head > menubutton > button:hover, .tab-side box.buttons > button:hover, .tab-side box.buttons > menubutton > button:hover, .tab-side box.buttons > widget > menubutton > button:hover { background-color: alpha(currentColor, .08); }
+.tab-side .side-head > menubutton > button:checked, .tab-side box.buttons > menubutton > button:checked, .tab-side box.buttons > widget > menubutton > button:checked { background-color: alpha(currentColor, .14); }
+.side-list { background: none; padding: 6px 6px 0 6px; }
+.side-list > row.side-tab { min-height: 32px; padding: 0 4px 0 9px; margin-bottom: 2px; border-radius: var(--side-radius); background-color: transparent; }
+.side-list > row.side-tab:dir(rtl) { padding: 0 9px 0 4px; }
+.side-list > row.side-tab:hover { background-color: var(--side-hover); }
+.side-list > row.side-tab.shown { background-color: var(--side-shown); }
+window.strip:not(.incognito) .side-list > row.side-tab.shown { color: var(--shown-title-color); }
+.side-list > row.side-tab > box > button { min-width: 22px; min-height: 22px; padding: 0; margin: 0; }
+.side-list > row.side-tab > box > button.close { opacity: 0; }
+.side-list > row.side-tab:hover > box > button.close, .side-list > row.side-tab.shown > box > button.close { opacity: 1; }
+.side-list > row.side-tab.drop-before { box-shadow: 0 -2px var(--accent-bg-color); }
+.side-list > row.side-tab.drop-after { box-shadow: 0 2px var(--accent-bg-color); }
+.tab-side button.side-new { min-height: 32px; padding: 0 9px; margin: 0 6px 6px 6px; border-radius: var(--side-radius); font-weight: normal; }
+.tab-side.compact .side-list > row.side-tab, .tab-side.compact .side-list > row.side-tab:dir(rtl), .tab-side.compact button.side-new { padding: 0; }
+window.chrome:not(.incognito) .tab-side button.side-new { background-color: #a8c7fa; color: #041e49; }
+window.chrome.dark:not(.incognito) .tab-side button.side-new { background-color: #004a77; color: #c2e7ff; }
+.tab-side-handle { min-width: 1px; background-color: var(--side-line); }
+separator.side-line { margin: 8px 4px; }
+/* Without a toolbar there is nothing above the page, unless something is searched in it. */
+window.side-all:not(.finding) toolbarview.browser > .top-bar .collapse-spacing { padding-top: 0; padding-bottom: 0; }
+window.side-all:not(.finding) toolbarview.browser > .top-bar.raised { box-shadow: none; }
+window.themed.strip:not(.incognito):not(.narrow) .tab-side { --side-color: var(--frame-color); --side-shown: var(--toolbar-color); color: var(--strip-text); }
+window.themed.strip:not(.incognito):not(.narrow) .side-list > row.side-tab.shown { color: var(--toolbar-text); }
+window.themed.strip:not(.incognito):not(.narrow) .tab-side button.side-new { background-color: var(--toolbar-color); color: var(--toolbar-text); }
+window.edge .side-controls { border-spacing: 0; }
+window.edge .side-controls > button { min-width: 38px; min-height: 32px; margin: 0; padding: 0; border-radius: 0; }
+window.edge .side-controls > button > image { padding: 0; background-color: transparent; }
+window.edge .side-controls > button:hover { background-color: alpha(currentColor, .1); }
+window.edge .side-controls > button.close:hover { background-color: #c42b1c; color: #ffffff; }
 /* A window with a theme for Firefox. The color of the frame and its pictures are behind the tabs and the toolbar, which can let them through. */
 window.themed.strip:not(.incognito):not(.narrow) toolbarview.browser > .top-bar.raised { background-color: var(--frame-color); color: var(--toolbar-text); }
 window.themed.strip:not(.incognito):not(.narrow) toolbarview.browser > .top-bar.raised:backdrop { background-color: var(--frame-inactive); }

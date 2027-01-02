@@ -1,0 +1,74 @@
+# Everything in the sidebar: what its buttons open, and the other styles while it is open.
+wait 4
+key ctrl+t
+wait .8
+key ctrl+l
+text http://127.0.0.1:PORT/second.html
+key Return
+wait 1.5
+key ctrl+t
+wait .8
+key ctrl+l
+text http://127.0.0.1:PORT/theme.html
+key Return
+wait 1.5
+key ctrl+w
+wait .6
+key ctrl+shift+a
+wait 1
+shot list
+key Escape
+wait .5
+key F10
+wait 1
+shot menu
+key Escape
+wait .5
+click 219 780 273
+wait .8
+shot toggle_menu
+key Escape
+wait .5
+key ctrl+shift+b
+wait .8
+shot bar
+key ctrl+shift+b
+key ctrl+f
+wait .8
+shot find
+key Escape
+wait .5
+key ctrl+comma
+wait 1.2
+click 600 168
+wait .6
+click 830 212
+wait .8
+key Escape
+wait .8
+shot gnome
+key ctrl+comma
+wait 1.2
+click 600 168
+wait .6
+click 830 320
+wait .8
+key Escape
+wait .8
+shot firefox
+key F9
+wait .8
+key ctrl+comma
+wait 1.2
+click 600 168
+wait .6
+click 830 356
+wait .8
+key Escape
+wait .8
+shot safari_rail
+key F9
+wait .8
+key ctrl+shift+n
+wait 2.5
+shot incognito

@@ -11,12 +11,15 @@
 use crate::{app, window::Window};
 use adw::prelude::*;
 use gtk::{gdk, glib, glib::translate::FromGlibPtrNone, graphene};
-use std::{cell::{Cell, RefCell}, time::Duration};
+use std::{cell::{Cell, RefCell}, time::{Duration, Instant}};
 
 /// For what the desktop has yet to say about a drag, once its button is released.
 const PATIENCE: Duration = Duration::from_millis(400);
 /// How far a single tab has to be dragged out of the bar, as with the others.
 const THRESHOLD: f64 = 32.0;
+
+/// A drag that left its window so short ago was over it in the end.
+const JUST_LEFT: Duration = Duration::from_millis(150);
 
 type Constructed = unsafe extern "C" fn(*mut glib::gobject_ffi::GObject);
 thread_local! {
@@ -24,6 +27,8 @@ thread_local! {
     /// The drag that is not over yet.
     static DRAG: RefCell<glib::WeakRef<gdk::Drag>> = RefCell::new(glib::WeakRef::new());
     static DROPPED: Cell<bool> = const { Cell::new(false) };
+    /// Since when it is not over a window.
+    static LEFT: Cell<Option<Instant>> = const { Cell::new(None) };
     /// Where the tab goes when the drag is over.
     static TARGET: RefCell<Option<Window>> = const { RefCell::new(None) };
     /// The tab that was dragged last.
@@ -49,6 +54,7 @@ pub fn init() {
 
 fn note(drag: gdk::Drag) {
     DROPPED.set(false);
+    LEFT.set(None);
     TARGET.take();
     drag.connect_drop_performed(|_| DROPPED.set(true));
     drag.connect_cancel(|drag, _| over(drag));
@@ -78,6 +84,12 @@ fn end_gestures(widget: &gtk::Widget) {
 
 fn current() -> Option<gdk::Drag> {
     DRAG.with_borrow(|drag| drag.upgrade())
+}
+
+/// Whether the drag that is over now ended outside of all windows. Wayland gives the same reason wherever that was, and tells the
+/// window that the drag leaves it just before.
+pub fn ended_outside() -> bool {
+    !DROPPED.get() && LEFT.get().is_some_and(|left| left.elapsed() > JUST_LEFT)
 }
 
 /// Whether libadwaita drags a tab.
@@ -112,7 +124,7 @@ pub fn detached(page: &adw::TabPage, private: bool) {
     MOVING.replace(page.downgrade());
 }
 
-fn window_of(page: &adw::TabPage) -> Option<Window> {
+pub fn window_of(page: &adw::TabPage) -> Option<Window> {
     app::windows().into_iter().find(|window| (0..window.tabs.n_pages()).any(|index| window.tabs.nth_page(index) == *page))
 }
 /// Puts a tab after the others of a window.
@@ -139,6 +151,10 @@ pub fn watch(window: &Window, strip: &gtk::Box, bar: &adw::TabBar) {
         glib::Propagation::Proceed
     });
     window.window.add_controller(events);
+    let over = gtk::DropControllerMotion::new();
+    over.connect_enter(|_, _, _| LEFT.set(None));
+    over.connect_leave(|_| LEFT.set(Some(Instant::now())));
+    window.window.add_controller(over);
 
     // GTK does not ask further when the first place that takes tabs refuses one, as the tabs do with a single tab, and the
     // pages with all of them. So this has to be asked before these, but not where the tabs show the place for a tab.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A browser window, laid out as GNOME Web is: one header bar with the address in the middle and tabs below it.
 //! In a narrow window the bar goes to the bottom, with its buttons in a row below it, and bookmarks slide in from the side.
-use crate::{app, bookmarks_bar, closed, dialogs, downloads, engine, extensions, ffi, keyboard, library, location::Location, preferences, screenshot, shortcuts, side_panel, store::{self, Style}, tab::{self, Tab}, tab_drag, tab_list::TabList, tab_strip::{self, TabStrip}, theme, tiny_tabs};
+use crate::{app, bookmarks_bar, closed, dialogs, downloads, engine, extensions, ffi, keyboard, library, location::Location, preferences, screenshot, shortcuts, side_panel, side_tabs::{self, Place, Shape, SideTabs}, store::{self, Style}, tab::{self, Tab}, tab_drag, tab_list::TabList, tab_strip::{self, TabStrip}, theme, tiny_tabs};
 use adw::prelude::*;
 use gtk::{gio, glib};
 use std::{cell::{Cell, RefCell}, rc::Rc, time::{Duration, Instant}};
@@ -53,6 +53,16 @@ pub struct Inner {
     bar_place: adw::Bin,
     new_tab: gtk::Button,
     strip: TabStrip,
+    side: SideTabs,
+    /// Keeps the page beside the rail.
+    rail_space: gtk::Box,
+    /// The buttons of the window in the toolbar while there is a sidebar, and what opens that from there.
+    side_controls: [gtk::WindowControls; 2],
+    side_toggle: [gtk::Widget; 2],
+    /// The window is too small for an open sidebar.
+    tight: Cell<bool>,
+    content: gtk::Box,
+    page_place: gtk::Overlay,
     chip: gtk::Label,
     address_clamp: adw::Clamp,
     address_place: gtk::Box,
@@ -178,7 +188,11 @@ impl Window {
         end.append(&menu_buttons[0]);
         let restore = button("view-restore-symbolic", "Exit Fullscreen", "win.fullscreen");
         restore.set_visible(false);
+        let side_controls = [gtk::PackType::Start, gtk::PackType::End].map(tab_strip::window_controls);
+        side_controls.iter().for_each(|controls| controls.set_visible(false));
+        header.pack_start(&side_controls[0]);
         header.pack_start(&start);
+        header.pack_end(&side_controls[1]);
         header.pack_end(&restore);
         header.pack_end(&end);
         let clamp = adw::Clamp::builder().maximum_size(860).tightening_threshold(560).hexpand(true).child(&location.root).build();
@@ -247,9 +261,18 @@ impl Window {
         toolbar.add_bottom_bar(&bottom_buttons);
         toasts.set_hexpand(true);
         let side_place = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let rail_space = gtk::Box::builder().width_request(side_tabs::RAIL).visible(false).build();
+        side_place.append(&rail_space);
         side_place.append(&toasts);
-        toolbar.set_content(Some(&side_place));
-        let overview = adw::TabOverview::builder().view(&tabs).child(&toolbar).enable_new_tab(true).secondary_menu(&menu(&[
+        // The rail is over the page when it is wide.
+        let page_place = gtk::Overlay::builder().child(&side_place).build();
+        toolbar.set_content(Some(&page_place));
+        toolbar.set_hexpand(true);
+        let content = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        content.append(&toolbar);
+        let side = SideTabs::new(&tabs);
+        let side_toggle = [side_tabs::toggle_button().upcast::<gtk::Widget>(), gtk::Separator::builder().orientation(gtk::Orientation::Vertical).css_classes(["side-line"]).build().upcast()];
+        let overview = adw::TabOverview::builder().view(&tabs).child(&content).enable_new_tab(true).secondary_menu(&menu(&[
             &[("_New Window", "app.new-window"), ("New _Incognito Window", "app.new-private-window")],
             &[("Reopen Closed _Tab", "win.reopen-tab")],
         ])).build();
@@ -285,12 +308,22 @@ impl Window {
         let this = Window(Rc::new(Inner {
             window, toasts, private, closing: Cell::new(false), order: Default::default(), shown_last: Default::default(), gone: Default::default(), last_closed: Default::default(), tab_list, extensions, tabs, shown: Default::default(), overview, toolbar, location, find_bar, find_entry, find_case, find_count,
             sidebar, bookmarks, bookmarks_bar, side_place, header, header_places, header_buttons: [start, end], overview_button, bottom_buttons, restore, menu_buttons, downloads_buttons,
-            narrow: Cell::new(false), bar, bar_place, new_tab, strip, chip, address_clamp: clamp, address_place, style: Cell::new(Style::Gnome), styled, forward, library, corners, reload_moved: Cell::new(false), menu_tab: RefCell::new(None), resizing: Default::default(), reported: Default::default(), reporting: Default::default(),
+            narrow: Cell::new(false), bar, bar_place, new_tab, strip, side, rail_space, side_controls, side_toggle, tight: Default::default(), content, page_place, chip, address_clamp: clamp, address_place, style: Cell::new(Style::Gnome), styled, forward, library, corners, reload_moved: Cell::new(false), menu_tab: RefCell::new(None), resizing: Default::default(), reported: Default::default(), reporting: Default::default(),
         }));
         for on in [true, false] {
             let change = this.weakly(move |window, ()| window.set_narrow(on));
             if on { narrow.connect_apply(move |_| change(())) } else { narrow.connect_unapply(move |_| change(())) };
         }
+        // Only the last one that fits counts, and that is the narrow one.
+        let tight = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 820px").unwrap());
+        for on in [true, false] {
+            let change = this.weakly(move |window, ()| {
+                window.tight.set(on);
+                window.lay_out();
+            });
+            if on { tight.connect_apply(move |_| change(())) } else { tight.connect_unapply(move |_| change(())) };
+        }
+        this.window.add_breakpoint(tight);
         this.window.add_breakpoint(narrow);
         shortcuts::add_to(&this.window);
         keyboard::watch(&this.window);
@@ -352,6 +385,15 @@ impl Window {
             w.show_bars(true);
             w.tab_list.button.popup();
         });
+        add("tab-sidebar", |w| match w.side.shape() {
+            Shape::Hidden => {}
+            // There is no room beside the page, but over it.
+            Shape::Rail(_) if w.tight.get() => w.side.set_wide(!w.side.is_wide()),
+            shape => {
+                store::set("tabs-sidebar-closed", matches!(shape, Shape::Open(_)));
+                app::windows().iter().for_each(Window::lay_out);
+            }
+        });
         add("focus-location", Window::focus_location);
         add("back", |w| on_view(w, |view| unsafe { ffi::gb_view_go(view, -1) }));
         add("forward", |w| on_view(w, |view| unsafe { ffi::gb_view_go(view, 1) }));
@@ -401,6 +443,10 @@ impl Window {
         fn menu_page(window: &Window) -> Option<adw::TabPage> {
             window.menu_tab.borrow().clone().or_else(|| window.tabs.selected_page())
         }
+        add("tabs-vertical", |_| {
+            if Place::chosen() == Place::Top { Place::Side.choose() } else { Place::Top.choose() }
+            app::windows().iter().for_each(Window::lay_out);
+        });
         add("tab-duplicate", |w| if let Some(tab) = menu_page(w).and_then(|page| app::tab_with_root(&page.child())) {
             let url = tab.url.borrow().clone();
             let new = w.add_tab(Some(&tab), true);
@@ -425,8 +471,18 @@ impl Window {
             menu.append_section(None, &section);
         }
         self.tabs.set_menu_model(Some(&menu));
-        let set_menu = self.weakly(|window, page: Option<adw::TabPage>| {
+        let closing = menu.item_link(1, gio::MENU_LINK_SECTION).and_downcast::<gio::Menu>().expect("it has a second section");
+        let vertical = gio::Menu::new();
+        menu.insert_section(1, None, &vertical);
+        let set_menu = self.weakly(move |window, page: Option<adw::TabPage>| {
+            if page.is_some() {
+                vertical.remove_all();
+                vertical.append(Some(if Place::chosen() == Place::Top { "Show Tabs _Vertically" } else { "Show Tabs at the _Top" }), Some("win.tabs-vertical"));
+            }
             if let Some(page) = &page {
+                let label = if window.side.shape() == Shape::Hidden { after } else { "Close Tabs _Below" };
+                closing.remove(1);
+                closing.insert(1, Some(label), Some("win.tab-close-after"));
                 for (name, on) in [("tab-close-others", window.tabs.n_pages() > 1), ("tab-close-after", window.tabs.page_position(page) + 1 < window.tabs.n_pages())] {
                     if let Some(action) = window.window.lookup_action(name).and_downcast::<gio::SimpleAction>() {
                         action.set_enabled(on);
@@ -697,6 +753,18 @@ impl Window {
     pub fn lay_out(&self) {
         let (style, narrow) = (store::style(), self.narrow.get());
         let chrome = style.is_strip();
+        // In fullscreen, the tabs come back with the toolbar.
+        let shape = match Place::chosen() {
+            _ if narrow || self.window.is_fullscreen() => Shape::Hidden,
+            Place::Top => Shape::Hidden,
+            place if self.tight.get() || store::flag("tabs-sidebar-closed", false) => Shape::Rail(place == Place::All),
+            place => Shape::Open(place == Place::All),
+        };
+        let moves = shape != self.side.shape() || (shape != Shape::Hidden && style != self.style.get());
+        let editing = moves && self.location.is_editing();
+        if moves {
+            self.leave_side();
+        }
         let before = self.style.replace(style);
         if before != style {
             let list = &self.tab_list.button;
@@ -744,6 +812,8 @@ impl Window {
             self.library.set_icon_name(&if style == Style::Edge { style.icon("library", "") } else { "globe-library-symbolic".to_owned() });
             self.location.set_style(style);
             self.strip.set_style(style);
+            self.side.set_style(style);
+            self.side_controls.iter().for_each(|controls| tab_strip::dress(controls, style));
             tiny_tabs::set_style(&self.bar, style);
             show_forward(&self.forward);
             // The icon of websites without one is not the same.
@@ -766,13 +836,102 @@ impl Window {
         self.location.set_whole(beside);
         self.bookmarks_bar.show(store::flag("bookmarks-bar", false) && !narrow);
         side_panel::arrange(self);
-        self.strip.root.set_visible(beside);
+        let aside = shape != Shape::Hidden;
+        self.strip.root.set_visible(beside && !aside);
+        self.bar_place.set_visible(!aside);
+        self.new_tab.set_visible(!aside);
+        self.header_places[0].set_visible(!narrow && shape != Shape::Open(true));
         let controls = !narrow && !self.window.is_fullscreen();
         self.strip.show_controls(controls);
-        self.header.set_show_start_title_buttons(controls && !chrome);
-        self.header.set_show_end_title_buttons(controls && !chrome);
+        self.header.set_show_start_title_buttons(controls && !chrome && !aside);
+        self.header.set_show_end_title_buttons(controls && !chrome && !aside);
+        if moves {
+            self.enter_side(shape);
+        }
+        if editing {
+            self.location.focus();
+        }
         // Incognito windows keep their own colors, to be told apart.
         if beside && !self.private && theme::is_active() { self.window.add_css_class("themed") } else { self.window.remove_css_class("themed") }
+    }
+
+    /// Puts everything back that the sidebar had from the places where the style has it.
+    fn leave_side(&self) {
+        let shape = self.side.shape();
+        if shape == Shape::Hidden {
+            return;
+        }
+        let list = self.tab_list.button.upcast_ref::<gtk::Widget>();
+        let buttons = &self.header_buttons;
+        for widget in self.side_toggle.iter().chain([list]) {
+            if let Some(place) = widget.parent().and_downcast::<gtk::Box>() {
+                place.remove(widget);
+            }
+        }
+        if shape == Shape::Open(true) {
+            self.side.nav.remove(&buttons[0]);
+            self.side.foot.remove(&buttons[1]);
+            self.header.pack_start(&buttons[0]);
+            self.header.pack_end(&buttons[1]);
+            self.side.address.remove(&self.address_clamp);
+            self.address_place.append(&self.address_clamp);
+        }
+        let style = self.style.get();
+        if style.is_strip() {
+            self.strip.take_list(list, style == Style::Firefox);
+        } else {
+            buttons[0].append(list);
+        }
+        if let Some(place) = self.side.root.parent() {
+            match place.downcast::<gtk::Overlay>() {
+                Ok(place) => place.remove_overlay(&self.side.root),
+                Err(_) => self.content.remove(&self.side.root),
+            }
+        }
+        self.rail_space.set_visible(false);
+        self.side_controls.iter().for_each(|controls| controls.set_visible(false));
+        for class in ["side-tabs", "side-open", "side-all"] {
+            self.window.remove_css_class(class);
+        }
+        self.location.set_slim(false);
+        self.side.set_shape(Shape::Hidden);
+    }
+    /// Gives the sidebar its place, and what belongs into it.
+    fn enter_side(&self, shape: Shape) {
+        if shape == Shape::Hidden {
+            return;
+        }
+        let list = self.tab_list.button.upcast_ref::<gtk::Widget>();
+        let buttons = &self.header_buttons;
+        if let Some(place) = list.parent().and_downcast::<gtk::Box>() {
+            place.remove(list);
+        }
+        self.window.add_css_class("side-tabs");
+        if let Shape::Open(all) = shape {
+            self.window.add_css_class("side-open");
+            self.side.head.append(list);
+            self.content.prepend(&self.side.root);
+            if all {
+                self.window.add_css_class("side-all");
+                self.header.remove(&buttons[0]);
+                self.header.remove(&buttons[1]);
+                self.side.nav.append(&buttons[0]);
+                self.side.foot.append(&buttons[1]);
+                self.address_place.remove(&self.address_clamp);
+                self.side.address.append(&self.address_clamp);
+                self.location.set_slim(true);
+            }
+        } else {
+            // Everything in the sidebar also has the button at its end.
+            let toggle = if shape == Shape::Rail(true) { &self.side_toggle[1..] } else { &self.side_toggle[..] };
+            toggle.iter().rev().for_each(|widget| buttons[0].prepend(widget));
+            buttons[0].prepend(list);
+            self.page_place.add_overlay(&self.side.root);
+            self.rail_space.set_visible(true);
+        }
+        self.side_controls[0].set_visible(!matches!(shape, Shape::Open(_)));
+        self.side_controls[1].set_visible(true);
+        self.side.set_shape(shape);
     }
 
     /// Closes the window once its pages agree.
@@ -1072,6 +1231,7 @@ impl Window {
         page.set_indicator_icon(sound.map(gio::ThemedIcon::new).as_ref());
         page.set_indicator_activatable(sound.is_some());
         page.set_indicator_tooltip(if tab.has(engine::MUTED) { "Unmute" } else { "Mute" });
+        self.side.update(&page);
         if self.tabs.selected_page().as_ref() == Some(&page) {
             self.show_state(tab);
         }
