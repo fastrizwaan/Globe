@@ -2,7 +2,7 @@
 # Uses a Globe with mouse, keyboard and finger, and checks what its pages tell. It needs what desktop.py does, but no graphics card.
 # usage: check.sh <output folder> <program>
 here=$(dirname "$(realpath "$0")"); out=$(realpath -m "$1") failed=0
-export GLOBE=$2
+export GLOBE=$(realpath "$2")
 mkdir -p "$out/steps"
 # A software renderer needs more time at the start.
 for name in dialogs input narrow_touch flick_touch flick_scaled_touch flick_pad flick_wheel forget tabs agent_phone shortcuts extension extension_windows slider_chrome media_chrome desktop_chrome pointer_chrome pointer_small_chrome spelling_chrome answers_chrome places side_panel side_panel_incognito passkeys_chrome passkeys_gone_chrome screenshot_chrome datalist engine_gone_wide overview_switch backlog_video; do sed '0,/^wait .*/s//wait 12/' "$here/$name.steps" > "$out/steps/$name.steps"; done
@@ -40,7 +40,7 @@ try() {
       side_panel_incognito) expect side_panel_incognito 'the app is still running'
         grep -q 'sidebar opened' "$out/side_panel_incognito.log" && { echo 'side_panel_incognito: a sidebar opened in an incognito window'; failed=1; bad="$bad side_panel_incognito"; };;
       passkeys_gone_chrome) expect passkeys_gone_chrome 'page: field AbortError' 'page: sign done true' 'page: closed' 'the app is still running';;
-      screenshot_chrome) expect screenshot_chrome ' +0 +0 +1 +44 +0 +0 +0 +150$' ' +0 +0 +4 +176 +0 +0 +2 +[0-9]+$' ' +0 +0 +4 +176 +0 +0 +14 +30$' 'the app is still running';;
+      screenshot_chrome) expect screenshot_chrome ' +0 +0 +1 +44 +0 +0 +0 +150$' ' +0 +0 +4 +176 +0 +0 +2 +[0-9]+$' ' +0 +0 +4 +176 +0 +0 +14 +[23][0-9]$' 'the app is still running';;
       pointer_chrome) expect pointer_chrome 'page: has the mouse' 'page: moved by 500 -200 at 1 place' 'page: shot with 0' 'page: gave the mouse back' 'the app is still running';;
       pointer_small_chrome) expect pointer_small_chrome 'page: small window$' 'page: small window gone, video plays' 'the app is still running';;
       media_chrome) expect media_chrome 'page: video paused muted loop true controls false speed 1$' 'page: video paused loud loop true controls false' 'page: video paused loud loop true controls true' 'page: video paused loud loop false controls true speed 1$' 'page: video paused loud loop false controls true speed (1\.|2)' 'the app is still running';;

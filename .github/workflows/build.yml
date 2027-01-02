@@ -101,25 +101,16 @@ jobs:
           flatpak install --user --noninteractive ./build/Globe-${{ matrix.arch }}.flatpak
           export FLATPAK_USER_DIR="$HOME/.local/share/flatpak" XDG_RUNTIME_DIR=/tmp/xr
           mkdir -p -m700 "$XDG_RUNTIME_DIR"
-          cat > /tmp/globe <<'EOF'
-          #!/bin/sh
-          # A folder for each scenario. Its path has to be short, for the sockets of the engine.
-          name=$(basename "$(dirname "$GLOBE_DATA_DIR")")
-          export HOME=/tmp/h/$name; mkdir -p "$HOME"
-          unset GLOBE_DATA_DIR XDG_DATA_HOME
-          exec flatpak run io.github.fastrizwaan.Globe "$@"
-          EOF
-          chmod +x /tmp/globe
-          dbus-run-session -- sh -c 'pipewire & sleep 1; wireplumber & sleep 2; tests/check.sh build/check /tmp/globe; result=$?; kill %1 %2; exit $result'
+          dbus-run-session -- sh -c 'pipewire & sleep 1; wireplumber & sleep 2; tests/check.sh /tmp/check tests/flatpak.sh; result=$?; kill %1 %2; exit $result'
 
       - uses: actions/upload-artifact@v7
         if: always() && inputs.version != ''
         with:
           name: interface-test-${{ matrix.arch }}
           path: |
-            build/check/**/*.png
-            build/check/**/*.log
-            build/check/*.out
+            /tmp/check/**/*.png
+            /tmp/check/**/*.log
+            /tmp/check/*.out
 
       - uses: actions/upload-artifact@v7
         if: always()

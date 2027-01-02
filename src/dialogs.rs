@@ -246,8 +246,9 @@ pub fn select(tab: &Tab, event: Event) {
         }
     };
     let mut option = |item: &Value| {
-        let label = item["label"].as_str().unwrap_or("");
-        add(label, item["id"].as_i64().unwrap_or(-1), !item["disabled"].as_bool().unwrap_or(false), item["selected"].as_bool().unwrap_or(false), "body");
+        // GTK takes no text with the character that ends one in C.
+        let label = item["label"].as_str().unwrap_or("").replace('\0', "");
+        add(&label, item["id"].as_i64().unwrap_or(-1), !item["disabled"].as_bool().unwrap_or(false), item["selected"].as_bool().unwrap_or(false), "body");
     };
     let mut groups = Vec::new();
     for item in items.as_array().into_iter().flatten() {
