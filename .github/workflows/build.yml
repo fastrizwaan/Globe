@@ -92,9 +92,9 @@ jobs:
       - name: Load a page in the AppImage
         run: tests/smoke.sh build/smoke build/Globe-${{ matrix.arch }}.AppImage --appimage-extract-and-run
 
-      # Nobody has looked at another engine yet, so this tries more of it.
+      # Not for a tag, as its commit was tried on its branch.
       - name: Use the flatpak with mouse, keyboard and finger
-        if: inputs.version != ''
+        if: github.ref_type != 'tag'
         run: |
           sudo apt-get install -y --no-install-recommends mutter pipewire wireplumber gstreamer1.0-pipewire gstreamer1.0-plugins-base \
             python3-gi gir1.2-gst-plugins-base-1.0 gir1.2-gstreamer-1.0 gir1.2-gtk-4.0 dbus dbus-user-session xwayland gsettings-desktop-schemas adwaita-icon-theme
@@ -104,7 +104,7 @@ jobs:
           dbus-run-session -- sh -c 'pipewire & sleep 1; wireplumber & sleep 2; tests/check.sh /tmp/check tests/flatpak.sh; result=$?; kill %1 %2; exit $result'
 
       - uses: actions/upload-artifact@v7
-        if: always() && inputs.version != ''
+        if: always() && github.ref_type != 'tag'
         with:
           name: interface-test-${{ matrix.arch }}
           path: |

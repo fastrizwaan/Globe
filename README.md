@@ -228,7 +228,7 @@ version and commit in `scripts/setup-engine.sh`, and a bridge that fits its mess
 
 ### New versions of Ladybird
 
-GitHub looks for one every day (`.github/workflows/engine-update.yml`), builds Globe with it, and tests the result with
+GitHub looks for one every six hours (`.github/workflows/engine-update.yml`), builds Globe with it, and tests the result with
 mouse, keyboard and finger (`tests/check.sh`).
 
 - **A bugfix release**, such as 2026.1.1 after 2026.1.0, is published by itself, as the next bugfix version of Globe.
