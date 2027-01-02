@@ -92,26 +92,6 @@ jobs:
       - name: Load a page in the AppImage
         run: tests/smoke.sh build/smoke build/Globe-${{ matrix.arch }}.AppImage --appimage-extract-and-run
 
-      # Not for a tag, as its commit was tried on its branch.
-      - name: Use the flatpak with mouse, keyboard and finger
-        if: github.ref_type != 'tag'
-        run: |
-          sudo apt-get install -y --no-install-recommends mutter pipewire wireplumber gstreamer1.0-pipewire gstreamer1.0-plugins-base \
-            python3-gi gir1.2-gst-plugins-base-1.0 gir1.2-gstreamer-1.0 gir1.2-gtk-4.0 dbus dbus-user-session xwayland gsettings-desktop-schemas adwaita-icon-theme
-          flatpak install --user --noninteractive ./build/Globe-${{ matrix.arch }}.flatpak
-          export FLATPAK_USER_DIR="$HOME/.local/share/flatpak" XDG_RUNTIME_DIR=/tmp/xr
-          mkdir -p -m700 "$XDG_RUNTIME_DIR"
-          dbus-run-session -- sh -c 'pipewire & sleep 1; wireplumber & sleep 2; tests/check.sh /tmp/check tests/flatpak.sh; result=$?; kill %1 %2; exit $result'
-
-      - uses: actions/upload-artifact@v7
-        if: always() && github.ref_type != 'tag'
-        with:
-          name: interface-test-${{ matrix.arch }}
-          path: |
-            /tmp/check/**/*.png
-            /tmp/check/**/*.log
-            /tmp/check/*.out
-
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -138,3 +118,52 @@ jobs:
           path: build/globe-*.tar.xz
           if-no-files-found: error
           compression-level: 0
+
+  # Not for a tag, as its commit was tried on its branch.
+  interface:
+    if: github.ref_type != 'tag'
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-26.04 }
+          - { arch: aarch64, runner: ubuntu-26.04-arm }
+    name: interface (${{ matrix.arch }})
+    # The desktop of an older Ubuntu puts windows in other places, and has no fractional scales.
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: Globe-flatpak-${{ matrix.arch }}
+          path: build
+
+      - name: Install the desktop and the flatpak
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak mutter pipewire wireplumber gstreamer1.0-pipewire gstreamer1.0-plugins-base \
+            python3-gi gir1.2-gst-plugins-base-1.0 gir1.2-gstreamer-1.0 gir1.2-gtk-4.0 dbus dbus-user-session xwayland gsettings-desktop-schemas \
+            adwaita-icon-theme libgl1-mesa-dri mesa-vulkan-drivers
+          # Ubuntu does not let programs make sandboxes otherwise, which flatpak needs.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user --noninteractive ./build/Globe-${{ matrix.arch }}.flatpak
+          mutter --version
+
+      - name: Use the flatpak with mouse, keyboard and finger
+        run: |
+          export FLATPAK_USER_DIR="$HOME/.local/share/flatpak" XDG_RUNTIME_DIR=/tmp/xr
+          mkdir -p -m700 "$XDG_RUNTIME_DIR"
+          dbus-run-session -- sh -c 'pipewire & sleep 1; wireplumber & sleep 2; tests/check.sh /tmp/check tests/flatpak.sh; result=$?; kill %1 %2; exit $result'
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: interface-test-${{ matrix.arch }}
+          path: |
+            /tmp/check/**/*.png
+            /tmp/check/**/*.log
+            /tmp/check/*.out
